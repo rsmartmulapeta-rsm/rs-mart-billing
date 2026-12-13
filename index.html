@@ -215,26 +215,50 @@ document.getElementById('paymentStatus').textContent='';
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <script>
-
-const SUPABASE_URL="https://dzrujnsdcbhjdhalivqd.supabase.co";
-
-// Add your Supabase Publishable Key here
-const SUPABASE_KEY="sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD";
-if(SUPABASE_KEY!=="PASTE_YOUR_PUBLISHABLE_KEY_HERE"){
-
-const db=window.supabase.createClient(
-SUPABASE_URL,
-SUPABASE_KEY
+const SUPABASE_URL = "https://dzrujnsdcbhjdhalivqd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD";
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
 );
 
-console.log("RS MART Supabase client ready");
+async function saveProduct() {
+  const barcode = document.getElementById('barcode').value.trim();
+  const name = document.getElementById('pname').value.trim();
+  const category = document.getElementById('category').value.trim();
+  const purchase = Number(document.getElementById('purchase').value);
+  const mrp = Number(document.getElementById('mrp').value);
+  const selling = Number(document.getElementById('selling').value);
+  const stock = Number(document.getElementById('stock').value);
 
-}else{
+  const message = document.getElementById('productMessage');
 
-console.log("Supabase Publishable Key not added yet");
+  if (!name || purchase < 0 || mrp <= 0 || selling <= 0 ||
+      !Number.isInteger(stock) || stock < 0) {
+    message.textContent = "Please enter valid product details";
+    return;
+  }
 
+  const { error } = await db.from('products').insert([{
+    barcode: barcode || null,
+    name: name,
+    category_id: null,
+    purchase_price: purchase,
+    mrp: mrp,
+    selling_price: selling,
+    stock: stock
+  }]);
+
+  if (error) {
+    message.textContent = "Error: " + error.message;
+    return;
+  }
+
+  message.textContent = "Product saved successfully!";
+
+  ['barcode','pname','category','purchase','mrp','selling','stock']
+    .forEach(id => document.getElementById(id).value = '');
 }
-
 </script>
 
 </body>
