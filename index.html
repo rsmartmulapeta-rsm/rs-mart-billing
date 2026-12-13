@@ -211,8 +211,12 @@ el('product').addEventListener('change', function() {
 function addItem() {
   const name = el('product').value.trim();
   const selected = allProducts.find(p =>
-    String(p.name).toLowerCase() === name.toLowerCase()
+    String(p.name).toLowerCase() === name.toLowerCase() ||
+    (p.barcode && String(p.barcode).trim() === name)
   );
+  if (selected && !el('price').value) {
+    el('price').value = Number(selected.selling_price).toFixed(2);
+  }
   const price = Number(el('price').value);
   const qty = Number(el('qty').value);
 
@@ -341,6 +345,23 @@ function newBill() {
 }
 
 loadProducts();
+
+// Barcode scanners act like a keyboard: scan the barcode and press Enter.
+// Match the scanned code, fill the selling price, and add the item.
+el('product').addEventListener('keydown', function(event) {
+  if (event.key !== 'Enter') return;
+  const scanned = this.value.trim();
+  const match = allProducts.find(p =>
+    p.barcode && String(p.barcode).trim() === scanned
+  );
+  if (match && !el('price').value) {
+    el('price').value = Number(match.selling_price).toFixed(2);
+  }
+  if (match) {
+    event.preventDefault();
+    addItem();
+  }
+});
 </script><script>
 async function showSalesHistory() {
   let box = document.getElementById('salesHistoryBox');
