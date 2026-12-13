@@ -1,14 +1,12 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RS MART Billing</title>
-
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f5f5f5;font-family:Arial;color:#222}
+body{margin:0;background:#f5f5f5;font-family:Arial,sans-serif;color:#222}
 header{background:#f28c28;color:white;padding:18px;text-align:center}
 header h1{margin:0;font-size:30px}
 header p{margin:5px 0 0}
@@ -17,294 +15,254 @@ main{max-width:850px;margin:20px auto;padding:15px}
 input,select,button{padding:12px;border:1px solid #ccc;border-radius:7px;font-size:16px}
 input{width:100%;margin:6px 0}
 button{background:#f28c28;color:white;border:0;cursor:pointer}
-button:active{opacity:.7}
+button:disabled{opacity:.6;cursor:wait}
 table{width:100%;border-collapse:collapse;margin-top:15px}
 th,td{padding:10px;border-bottom:1px solid #ddd;text-align:left}
 .total{text-align:right;font-size:25px;font-weight:bold;color:#16833b}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .remove{background:#d32f2f;padding:7px 10px}
 .status{font-size:14px;color:#16833b}
+.error{color:#c62828}
+@media(max-width:600px){
+ main{padding:8px}
+ .card{padding:12px;overflow-x:auto}
+ th,td{padding:7px;font-size:13px}
+}
 @media print{
-header{background:white;color:black}
-.no-print{display:none!important}
-main{margin:0;padding:0}
-.card{box-shadow:none}
+ header{background:white;color:black}
+ .no-print{display:none!important}
+ main{margin:0;padding:0}
+ .card{box-shadow:none}
 }
 </style>
 </head>
-
 <body>
-
 <header>
 <h1>RS MART</h1>
 <p>EVERY DAY SHOPPING</p>
 </header>
 
 <main>
-
-  <div class="card">
+<div class="card">
 <h2>Product List</h2>
-
 <button type="button" onclick="loadProducts()">Refresh Products</button>
-
 <p id="listMessage"></p>
-
 <table>
-<thead>
-<tr>
-<th>Barcode</th>
-<th>Product Name</th>
-<th>Selling Price</th>
-<th>Stock</th>
-</tr>
-</thead>
+<thead><tr><th>Barcode</th><th>Product Name</th><th>Selling Price</th><th>Stock</th></tr></thead>
 <tbody id="productList"></tbody>
 </table>
 </div>
 
 <div class="card no-print">
 <h2>Product Management</h2>
-  <input id="barcode" placeholder="Barcode">
+<input id="barcode" placeholder="Barcode">
 <input id="pname" placeholder="Product Name">
 <input id="category" placeholder="Category">
-<input id="purchase" type="number" placeholder="Purchase Price">
-<input id="mrp" type="number" placeholder="MRP">
-<input id="selling" type="number" placeholder="Selling Price">
-<input id="stock" type="number" placeholder="Stock">
-
-<button type="button" onclick="saveProduct()">Save Product</button>
-
+<input id="purchase" type="number" min="0" step="0.01" placeholder="Purchase Price">
+<input id="mrp" type="number" min="0.01" step="0.01" placeholder="MRP">
+<input id="selling" type="number" min="0.01" step="0.01" placeholder="Selling Price">
+<input id="stock" type="number" min="0" step="1" placeholder="Stock">
+<button type="button" id="saveButton" onclick="saveProduct()">Save Product</button>
 <p id="productMessage"></p>
 </div>
 
 <div class="card no-print">
 <h2>Product Billing</h2>
-
-<input id="product" placeholder="Product Name">
+<input id="product" list="productOptions" placeholder="Product Name">
+<datalist id="productOptions"></datalist>
 <input id="price" type="number" min="0.01" step="0.01" placeholder="Selling Price">
 <input id="qty" type="number" min="1" step="1" value="1" placeholder="Quantity">
-
 <button type="button" onclick="addItem()">Add Product</button>
-
 <p id="message"></p>
 </div>
 
 <div class="card">
-
 <h2>Bill Details</h2>
-
 <table>
-<thead>
-<tr>
-<th>Product</th>
-<th>Qty</th>
-<th>Price</th>
-<th>Total</th>
-<th class="no-print">Remove</th>
-</tr>
-</thead>
-
+<thead><tr><th>Product</th><th>Qty</th><th>Price</th><th>Total</th><th class="no-print">Remove</th></tr></thead>
 <tbody id="items"></tbody>
 </table>
-
 <p class="total">Total: ₹<span id="total">0.00</span></p>
-
 </div>
 
 <div class="card">
-
 <h2>Payment</h2>
-
 <select id="payment">
-<option>Cash</option>
-<option>UPI</option>
-<option>Credit Card</option>
-<option>Debit Card</option>
-<option>Customer Credit</option>
+<option>Cash</option><option>UPI</option><option>Credit Card</option><option>Debit Card</option><option>Customer Credit</option>
 </select>
-
 <div class="actions no-print">
 <button type="button" onclick="printBill()">Print Bill</button>
 <button type="button" onclick="newBill()">New Bill</button>
 </div>
-
 <p class="status" id="paymentStatus"></p>
-
 </div>
-
 </main>
 
 <script>
-
 let cart=[];
 
-function addItem(){
-
-let name=document.getElementById('product').value.trim();
-let price=Number(document.getElementById('price').value);
-let qty=Number(document.getElementById('qty').value);
-
-if(!name || !Number.isFinite(price) || price<=0 ||
-!Number.isInteger(qty) || qty<=0){
-
-alert('Enter valid product details');
-return;
-
-}
-
-cart.push({name,price,qty});
-
-render();
-
-document.getElementById('product').value='';
-document.getElementById('price').value='';
-document.getElementById('qty').value=1;
-
-document.getElementById('product').focus();
-
-}
-
 function escapeHTML(value){
-return String(value).replace(/[&<>"']/g,function(c){
-return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
-});
+ return String(value).replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+ });
+}
+
+function addItem(){
+ const name=document.getElementById('product').value.trim();
+ const price=Number(document.getElementById('price').value);
+ const qty=Number(document.getElementById('qty').value);
+ if(!name || document.getElementById('price').value==='' ||
+    !Number.isFinite(price) || price<=0 || !Number.isInteger(qty) || qty<=0){
+  alert('Enter valid product details');
+  return;
+ }
+ cart.push({name,price,qty});
+ render();
+ document.getElementById('product').value='';
+ document.getElementById('price').value='';
+ document.getElementById('qty').value=1;
+ document.getElementById('product').focus();
 }
 
 function render(){
-
-let total=0;
-
-document.getElementById('items').innerHTML=cart.map((x,i)=>{
-
-let amount=x.price*x.qty;
-total+=amount;
-
-return `
-<tr>
-<td>${escapeHTML(x.name)}</td>
-<td>${x.qty}</td>
-<td>₹${x.price.toFixed(2)}</td>
-<td>₹${amount.toFixed(2)}</td>
-<td class="no-print">
-<button class="remove" onclick="removeItem(${i})">X</button>
-</td>
-</tr>
-`;
-
-}).join('');
-
-document.getElementById('total').textContent=total.toFixed(2);
-
+ let total=0;
+ document.getElementById('items').innerHTML=cart.map((x,i)=>{
+  const amount=x.price*x.qty;
+  total+=amount;
+  return `<tr>
+   <td>${escapeHTML(x.name)}</td><td>${x.qty}</td>
+   <td>₹${x.price.toFixed(2)}</td><td>₹${amount.toFixed(2)}</td>
+   <td class="no-print"><button class="remove" type="button" onclick="removeItem(${i})">X</button></td>
+  </tr>`;
+ }).join('');
+ document.getElementById('total').textContent=total.toFixed(2);
 }
 
-function removeItem(i){
-cart.splice(i,1);
-render();
-}
+function removeItem(i){cart.splice(i,1);render();}
 
 function printBill(){
-
-if(!cart.length){
-alert('Add products first');
-return;
-}
-
-window.print();
-
+ if(!cart.length){alert('Add products first');return;}
+ window.print();
 }
 
 function newBill(){
-
-if(!cart.length)return;
-
-if(confirm('Start a new bill?')){
-
-cart=[];
-render();
-
-document.getElementById('payment').value='Cash';
-document.getElementById('paymentStatus').textContent='';
-
+ if(!cart.length)return;
+ if(confirm('Start a new bill?')){
+  cart=[];render();
+  document.getElementById('payment').value='Cash';
+  document.getElementById('paymentStatus').textContent='';
+ }
 }
-
-}
-
 </script>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
 <script>
-const SUPABASE_URL = "https://dzrujnsdcbhjdhalivqd.supabase.co";
-const SUPABASE_KEY = "sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD";
-const db = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_KEY
-);
+const SUPABASE_URL='https://dzrujnsdcbhjdhalivqd.supabase.co';
+const SUPABASE_KEY='sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD';
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let allProducts=[];
 
-async function saveProduct() {
-  const barcode = document.getElementById('barcode').value.trim();
-  const name = document.getElementById('pname').value.trim();
-  const category = document.getElementById('category').value.trim();
-  const purchase = Number(document.getElementById('purchase').value);
-  const mrp = Number(document.getElementById('mrp').value);
-  const selling = Number(document.getElementById('selling').value);
-  const stock = Number(document.getElementById('stock').value);
+async function saveProduct(){
+ const barcode=document.getElementById('barcode').value.trim();
+ const name=document.getElementById('pname').value.trim();
+ const purchaseText=document.getElementById('purchase').value;
+ const mrpText=document.getElementById('mrp').value;
+ const sellingText=document.getElementById('selling').value;
+ const stockText=document.getElementById('stock').value;
+ const purchase=Number(purchaseText);
+ const mrp=Number(mrpText);
+ const selling=Number(sellingText);
+ const stock=Number(stockText);
+ const message=document.getElementById('productMessage');
+ const button=document.getElementById('saveButton');
 
-  const message = document.getElementById('productMessage');
+ message.className='';
+ if(!name || purchaseText==='' || mrpText==='' || sellingText==='' || stockText==='' ||
+    !Number.isFinite(purchase) || purchase<0 || !Number.isFinite(mrp) || mrp<=0 ||
+    !Number.isFinite(selling) || selling<=0 || !Number.isInteger(stock) || stock<0){
+  message.className='error';
+  message.textContent='Please enter valid product details in all price and stock fields.';
+  return;
+ }
 
-  if (!name || purchase < 0 || mrp <= 0 || selling <= 0 ||
-      !Number.isInteger(stock) || stock < 0) {
-    message.textContent = "Please enter valid product details";
-    return;
-  }
+ button.disabled=true;
+ message.textContent='Saving product...';
 
-  const { error } = await db.from('products').insert([{
-    barcode: barcode || null,
-    name: name,
-    category_id: null,
-    purchase_price: purchase,
-    mrp: mrp,
-    selling_price: selling,
-    stock: stock
+ try{
+  const {error}=await db.from('products').insert([{
+   barcode:barcode || null,
+   name:name,
+   category_id:null,
+   purchase_price:purchase,
+   mrp:mrp,
+   selling_price:selling,
+   stock:stock
   }]);
 
-  if (error) {
-    message.textContent = "Error: " + error.message;
-    return;
-  }
+  if(error) throw error;
 
-  message.textContent = "Product saved successfully!";
-
-  ['barcode','pname','category','purchase','mrp','selling','stock']
-    .forEach(id => document.getElementById(id).value = '');
-}async function loadProducts() {
-  const message = document.getElementById('listMessage');
-  const list = document.getElementById('productList');
-
-  message.textContent = 'Loading products...';
-
-  const { data, error } = await db
-    .from('products')
-    .select('*')
-    .order('name');
-
-  if (error) {
-    message.textContent = 'Error: ' + error.message;
-    return;
-  }
-
-  list.innerHTML = data.map(p => `
-    <tr>
-      <td>${escapeHTML(p.barcode || '')}</td>
-      <td>${escapeHTML(p.name)}</td>
-      <td>₹${Number(p.selling_price).toFixed(2)}</td>
-      <td>${p.stock}</td>
-    </tr>
-  `).join('');
-
-  message.textContent = data.length + ' products found';
+  message.className='status';
+  message.textContent='Product saved successfully!';
+  ['barcode','pname','category','purchase','mrp','selling','stock'].forEach(id=>{
+   document.getElementById(id).value='';
+  });
+  await loadBillingProducts();
+  await loadProducts();
+ }catch(error){
+  message.className='error';
+  message.textContent='Error: '+(error.message || String(error));
+ }finally{
+  button.disabled=false;
+ }
 }
-</script>
 
+async function loadBillingProducts(){
+ const message=document.getElementById('productMessage');
+ try{
+  const {data,error}=await db.from('products').select('*').order('name');
+  if(error) throw error;
+  allProducts=data || [];
+  document.getElementById('productOptions').innerHTML =
+  allProducts.map(p => '<option value="' + escapeHTML(p.name) + '"></option>').join('');
+ }catch(error){
+  message.className='error';
+  message.textContent='Products loading error: '+(error.message || String(error));
+ }
+}
+
+document.getElementById('product').addEventListener('change',function(){
+ const selected=allProducts.find(p=>
+  String(p.name).toLowerCase()===this.value.trim().toLowerCase()
+ );
+ document.getElementById('price').value=selected ? selected.selling_price : '';
+});
+
+async function loadProducts(){
+ const message=document.getElementById('listMessage');
+ const list=document.getElementById('productList');
+ message.className='';
+ message.textContent='Loading products...';
+
+ try{
+  const {data,error}=await db.from('products').select('*').order('name');
+  if(error) throw error;
+
+  const products=data || [];
+  list.innerHTML=products.map(p=>`<tr>
+   <td>${escapeHTML(p.barcode || '')}</td>
+   <td>${escapeHTML(p.name)}</td>
+   <td>₹${Number(p.selling_price).toFixed(2)}</td>
+   <td>${escapeHTML(p.stock)}</td>
+  </tr>`).join('');
+  message.textContent=products.length+' products found';
+ }catch(error){
+  message.className='error';
+  message.textContent='Error: '+(error.message || String(error));
+ }
+}
+
+loadBillingProducts();
+loadProducts();
+</script>
 </body>
 </html>
