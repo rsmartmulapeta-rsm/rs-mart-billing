@@ -97,6 +97,22 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <div id="expenseHistory" class="small">Expense history loads here.</div>
   </section>
 
+  <section class="card no-print" id="customerSection">
+    <h2>Customer Management & Credit</h2>
+    <input id="customerName" maxlength="100" placeholder="Customer Name">
+    <input id="customerPhone" maxlength="20" placeholder="Mobile Number (optional)">
+    <button type="button" id="saveCustomerButton" onclick="saveCustomer()">Save Customer</button>
+    <p id="customerMessage"></p>
+    <h3>Receive Customer Payment</h3>
+    <select id="paymentCustomer"><option value="">Select customer</option></select>
+    <input id="customerPaymentAmount" type="number" min="0.01" step="0.01" placeholder="Amount Received (₹)">
+    <input id="customerPaymentNote" maxlength="120" placeholder="Note (optional)">
+    <button type="button" onclick="receiveCustomerPayment()">Save Payment</button>
+    <p id="customerPaymentMessage"></p>
+    <h3>Customer Balances</h3>
+    <div id="customerList" class="small">Customer balances load here.</div>
+  </section>
+
   <section class="card no-print" id="productBillingSection">
     <h2>Product Billing</h2>
     <input id="product" list="productOptions" placeholder="Type/select product name">
@@ -126,6 +142,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
       <option value="Debit Card">Debit Card</option>
       <option value="Customer Credit">Customer Credit</option>
     </select>
+    <select id="billCustomer"><option value="">Select customer for credit bill</option></select>
     <div class="actions no-print">
       <button type="button" onclick="printBill()">Print Bill</button>
       <button type="button" id="saveBillButton" onclick="saveBill()">Save Bill</button>
@@ -439,6 +456,46 @@ function printBill() {
   window.print();
 }
 
+async function loadCustomers() {
+  try {
+    const { data, error } = await db.rpc('get_customers');
+    if (error) throw error;
+    const rows = data || [];
+    el('paymentCustomer').innerHTML = '<option value="">Select customer</option>' + rows.map(x =>
+      '<option value="' + x.id + '">' + escapeHTML(x.name) + (x.phone ? ' - ' + escapeHTML(x.phone) : '') + '</option>').join('');
+    el('billCustomer').innerHTML = '<option value="">Select customer for credit bill</option>' + rows.map(x =>
+      '<option value="' + x.id + '">' + escapeHTML(x.name) + ' (Due: ₹' + Number(x.balance).toFixed(2) + ')</option>').join('');
+    el('customerList').innerHTML = !rows.length ? 'No customers added yet.' :
+      '<table><thead><tr><th>Customer</th><th>Mobile</th><th>Balance Due</th></tr></thead><tbody>' +
+      rows.map(x => '<tr><td>' + escapeHTML(x.name) + '</td><td>' + escapeHTML(x.phone || '') +
+      '</td><td>₹' + Number(x.balance).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
+  } catch (error) { el('customerList').textContent = 'Could not load customers: ' + error.message; }
+}
+async function saveCustomer() {
+  const button=el('saveCustomerButton'), name=el('customerName').value.trim(), phone=el('customerPhone').value.trim();
+  if(!name){setMessage('customerMessage','Enter customer name.',true);return;}
+  button.disabled=true;
+  try {
+    const {data,error}=await db.rpc('save_customer',{p_name:name,p_phone:phone||null});
+    if(error) throw error;
+    el('customerName').value=''; el('customerPhone').value='';
+    setMessage('customerMessage','Customer saved successfully. ID: '+data,false); await loadCustomers();
+  } catch(error){setMessage('customerMessage','Customer save failed: '+error.message,true);}
+  finally{button.disabled=false;}
+}
+async function receiveCustomerPayment() {
+  const customerId=Number(el('paymentCustomer').value), amount=Number(el('customerPaymentAmount').value);
+  if(!Number.isInteger(customerId)||customerId<=0||!Number.isFinite(amount)||amount<=0){
+    setMessage('customerPaymentMessage','Select customer and enter valid amount.',true);return;
+  }
+  try{
+    const {error}=await db.rpc('add_customer_payment',{p_customer_id:customerId,p_amount:amount,p_note:el('customerPaymentNote').value.trim()||null});
+    if(error) throw error;
+    el('customerPaymentAmount').value='';el('customerPaymentNote').value='';
+    setMessage('customerPaymentMessage','Customer payment saved.',false);await loadCustomers();
+  }catch(error){setMessage('customerPaymentMessage','Payment failed: '+error.message,true);}
+}
+
 async function saveBill() {
   if (!cart.length) {
     setMessage('paymentStatus', 'Add products before saving the bill.', true);
@@ -462,7 +519,8 @@ async function saveBill() {
       p_discount: 0,
       p_total: total,
       p_payment_method: el('payment').value,
-      p_items: items
+      p_items: items,
+      p_customer_id: el('payment').value === 'Customer Credit' ? Number(el('billCustomer').value) || null : null
     });
 
     if (error) throw error;
@@ -491,6 +549,9 @@ function newBill() {
 }
 
 loadProducts();
+loadCustomers();
+loadPurchaseHistory();
+loadExpenseHistory();
 
 // Barcode scanners act like a keyboard: scan the barcode and press Enter.
 // Match the scanned code, fill the selling price, and add the item.
