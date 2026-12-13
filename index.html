@@ -44,7 +44,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 }
 #receiptPrintHeader{display:none}
 @media print{
- @page{size:80mm auto;margin:4mm}
+ @page{size:58mm auto;margin:3mm}
  body{background:#fff;color:#000;font-family:Arial,sans-serif;font-size:11px}
  header,.no-print,#productListSection,#productManagementSection,#productBillingSection,#paymentSection{display:none!important}
  main{margin:0;padding:0;width:100%;max-width:none}
@@ -1077,12 +1077,17 @@ async function showDailyReport() {
 
   const bills = data || [];
   const { data: expenseTotalData, error: expenseError } = await db.rpc('get_expenses_for_day', {
-    p_day: start.toISOString().slice(0,10)
+    p_day: localDay
   });
   if (expenseError) {
     box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(expenseError.message) + '</p>';
     return;
   }
+  const localDay = [
+    start.getFullYear(),
+    String(start.getMonth() + 1).padStart(2, '0'),
+    String(start.getDate()).padStart(2, '0')
+  ].join('-');
   const dailyExpenses = Number(expenseTotalData || 0);
   const total = bills.reduce((s,b) => s + Number(b.total || 0),0);
   const paymentMethods = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Customer Credit'];
