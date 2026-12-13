@@ -78,5 +78,34 @@ document.getElementById('total').textContent=total.toFixed(2);
 function printBill(){if(!cart.length){alert('Add products first');return;}window.print();}
 function newBill(){cart=[];render();}
 </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+const SUPABASE_URL = "https://dzrujnsdcbhjdhalivqd.supabase.co";
+
+const SUPABASE_KEY = "మీ_PUBLISHABLE_KEY_ఇక్కడ_పెట్టండి";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+async function testSupabaseConnection() {
+  const { data, error } = await db
+    .from("categories")
+    .select("*")
+    .limit(5);
+
+  if (error) {
+    console.error("Supabase Error:", error);
+    alert("Connection Error: " + error.message);
+  } else {
+    console.log("Supabase Connected:", data);
+    alert("RS MART Database Connected Successfully!");
+  }
+}
+
+testSupabaseConnection();
+</script>
 </body>
 </html>
