@@ -106,8 +106,8 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 
   <section class="card no-print" id="backupSection">
     <h2>Backup & Data Safety</h2>
-    <p class="small">Download a complete RS MART data backup to your phone or computer. Keep a copy regularly.</p>
-    <button type="button" id="backupButton" onclick="downloadRsMartBackup()">Download Full Backup (JSON)</button>
+    <p class="small">Download the core product and billing data to your phone or computer. Restricted financial and customer tables are excluded until secure staff login is enabled.</p>
+    <button type="button" id="backupButton" onclick="downloadRsMartBackup()">Download Core Backup (JSON)</button>
     <p id="backupMessage" class="small" role="status"></p>
   </section>
 
@@ -547,7 +547,7 @@ async function deleteProduct(productId) {
 async function downloadRsMartBackup() {
   const button=el('backupButton');
   const status=el('backupMessage');
-  const tables=['categories','products','sales','sale_items','purchases','expenses','customers','customer_ledger','stock_adjustments','sales_returns'];
+  const tables=['products','sales','sale_items'];
   button.disabled=true;
   status.className='small';
   status.textContent='Collecting RS MART data...';
@@ -569,7 +569,7 @@ async function downloadRsMartBackup() {
     link.click();
     link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),1500);
-    status.textContent='Backup downloaded successfully. Tables: '+tables.length+'. Save this file safely.';
+    status.textContent='Core backup downloaded: products, sales and bill items. Other records need secure-login setup before export.';
   } catch(error) {
     status.className='error';
     status.textContent='Backup failed: '+error.message+'. Check database access and try again.';
