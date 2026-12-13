@@ -97,6 +97,16 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <div id="expenseHistory" class="small">Expense history loads here.</div>
   </section>
 
+  <section class="card no-print" id="profitLossSection">
+    <h2>Profit & Loss Report</h2>
+    <label for="profitStartDate">From Date</label>
+    <input id="profitStartDate" type="date">
+    <label for="profitEndDate">To Date</label>
+    <input id="profitEndDate" type="date">
+    <button type="button" onclick="loadProfitLossReport()">View Profit & Loss</button>
+    <div id="profitLossResult" class="small">Select dates to view the report.</div>
+  </section>
+
   <section class="card no-print" id="customerSection">
     <h2>Customer Management & Credit</h2>
     <input id="customerName" maxlength="100" placeholder="Customer Name">
@@ -460,6 +470,45 @@ function printBill() {
   window.print();
 }
 
+function setProfitDateDefaults() {
+  const today = new Date();
+  const localDate = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  el('profitStartDate').value = localDate;
+  el('profitEndDate').value = localDate;
+}
+
+async function loadProfitLossReport() {
+  const start = el('profitStartDate').value;
+  const end = el('profitEndDate').value;
+  if (!start || !end || start > end) {
+    el('profitLossResult').textContent = 'Please select a valid date range.';
+    return;
+  }
+  el('profitLossResult').textContent = 'Calculating report...';
+  try {
+    const { data, error } = await db.rpc('get_profit_loss_report', {
+      p_start: start,
+      p_end: end
+    });
+    if (error) throw error;
+    const r = (data || [])[0];
+    if (!r) throw new Error('No report data returned.');
+    const money = n => '₹' + Number(n || 0).toFixed(2);
+    const uncosted = Number(r.uncosted_sale_items || 0);
+    el('profitLossResult').innerHTML =
+      '<p>Total Sales: <strong>' + money(r.total_sales) + '</strong></p>' +
+      '<p>Cost of Goods Sold (known cost): ' + money(r.cost_of_goods) + '</p>' +
+      '<p>Gross Profit (cost-tracked items): <strong>' + money(r.tracked_gross_profit) + '</strong></p>' +
+      '<p>Recorded Expenses: ' + money(r.total_expenses) + '</p>' +
+      '<p>Tracked Profit after Expenses: <strong>' + money(r.tracked_profit_after_expenses) + '</strong></p>' +
+      (uncosted ? '<p class="error">Warning: ' + uncosted + ' sold item row(s) have no saved purchase cost. Historical profit is incomplete.</p>' :
+        '<p class="status">All sold items in this date range have saved purchase costs.</p>') +
+      '<p class="small">Purchase cost is saved at the time of each new sale. This report is not a full statutory accounting statement.</p>';
+  } catch (error) {
+    el('profitLossResult').textContent = 'Could not load Profit & Loss: ' + error.message;
+  }
+}
+
 async function loadCustomers() {
   try {
     const { data, error } = await db.rpc('get_customers');
@@ -590,6 +639,7 @@ function newBill() {
   setMessage('message', '', false);
 }
 
+setProfitDateDefaults();
 loadProducts();
 loadCustomers();
 loadPurchaseHistory();
