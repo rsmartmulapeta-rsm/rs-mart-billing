@@ -29,12 +29,18 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
  .card{padding:12px;overflow-x:auto}
  th,td{padding:7px;font-size:13px}
 }
+#receiptPrintHeader{display:none}
 @media print{
- header{background:#fff;color:#000}
- .no-print{display:none!important}
- body{background:#fff}
- main{margin:0;padding:0}
- .card{box-shadow:none}
+ @page{size:80mm auto;margin:4mm}
+ body{background:#fff;color:#000;font-family:Arial,sans-serif;font-size:11px}
+ header,.no-print,#productListSection,#productManagementSection,#productBillingSection,#paymentSection{display:none!important}
+ main{margin:0;padding:0;width:100%;max-width:none}
+ #billDetailsSection{display:block!important;border:0;padding:0;margin:0}
+ #receiptPrintHeader{display:block;text-align:center;margin-bottom:10px}
+ #receiptPrintHeader h2{margin:0 0 4px;font-size:18px}
+ #billDetailsSection table{width:100%;border-collapse:collapse;font-size:10px}
+ #billDetailsSection th,#billDetailsSection td{padding:4px 2px;border-bottom:1px dashed #777;text-align:left}
+ #billDetailsSection .total{text-align:right;font-weight:bold;font-size:15px;border-top:1px solid #000;padding-top:8px}
 }
 </style>
 </head>
@@ -290,6 +296,8 @@ function printBill() {
     alert('Add products first.');
     return;
   }
+  el('receiptPrintDate').textContent = 'Date: ' + new Date().toLocaleString('en-IN');
+  el('receiptPrintPayment').textContent = 'Payment: ' + el('payment').value;
   window.print();
 }
 
