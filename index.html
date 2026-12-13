@@ -444,17 +444,24 @@ async function showDailyReport() {
 
   const bills = data || [];
   const total = bills.reduce((s,b) => s + Number(b.total || 0),0);
-  const cash = bills.filter(b => b.payment_method === 'Cash')
-    .reduce((s,b) => s + Number(b.total || 0),0);
-  const upi = bills.filter(b => b.payment_method === 'UPI')
-    .reduce((s,b) => s + Number(b.total || 0),0);
+  const paymentMethods = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Customer Credit'];
+  const paymentTotals = Object.fromEntries(paymentMethods.map(method => [
+    method,
+    bills.filter(b => b.payment_method === method)
+      .reduce((sum, bill) => sum + Number(bill.total || 0), 0)
+  ]));
 
   box.innerHTML = `
     <h2>RS MART - Daily Sales Report</h2>
+    <p>Date: ${start.toLocaleDateString('en-IN')}</p>
     <p>Total Bills: ${bills.length}</p>
     <p>Total Sales: ₹${total.toFixed(2)}</p>
-    <p>Cash Collection: ₹${cash.toFixed(2)}</p>
-    <p>UPI Collection: ₹${upi.toFixed(2)}</p>`;
+    <hr>
+    <h3>Payment-wise Collection</h3>
+    ${paymentMethods.map(method =>
+      '<p>' + escapeHTML(method) + ' Collection: ₹' +
+      paymentTotals[method].toFixed(2) + '</p>'
+    ).join('')}`;
 }
 
 const reportButton = document.createElement('button');
