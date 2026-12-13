@@ -751,42 +751,86 @@ el('product').addEventListener('keydown', function(event) {
 </script><script>
 async function showSalesHistory() {
   let box = document.getElementById('salesHistoryBox');
-
   if (!box) {
     box = document.createElement('div');
     box.id = 'salesHistoryBox';
-    box.style.padding = '15px';
+    box.style.cssText = 'background:white;padding:15px;margin:15px;border-radius:10px';
     document.body.appendChild(box);
   }
+  box.innerHTML = '<h2>RS MART - Sales History</h2><p>Loading bills...</p>';
+  const { data: bills, error } = await db.from('sales').select('*').order('created_at', { ascending: false }).limit(100);
+  if (error) { box.innerHTML = '<h2>Sales History</h2><p class="error">' + escapeHTML(error.message) + '</p>'; return; }
+  if (!bills || !bills.length) { box.innerHTML = '<h2>RS MART - Sales History</h2><p>No bills found.</p>'; return; }
 
-  box.innerHTML = '<h2>RS MART - Sales History</h2><p>Loading...</p>';
-
-  const { data, error } = await db
-    .from('sales')
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    box.innerHTML = '<h2>Sales History</h2><p>' + error.message + '</p>';
-    return;
+  const ids = bills.map(b => b.id);
+  const { data: items, error: itemError } = await db.from('sale_items')
+    .select('id,sale_id,product_id,quantity,selling_price,total').in('sale_id', ids);
+  if (itemError) { box.innerHTML = '<h2>Sales History</h2><p class="error">' + escapeHTML(itemError.message) + '</p>'; return; }
+  const productIds = [...new Set((items || []).map(i => i.product_id).filter(Boolean))];
+  let products = [];
+  if (productIds.length) {
+    const result = await db.from('products').select('id,name').in('id', productIds);
+    if (result.error) { box.innerHTML = '<h2>Sales History</h2><p class="error">' + escapeHTML(result.error.message) + '</p>'; return; }
+    products = result.data || [];
   }
+  const names = Object.fromEntries(products.map(p => [p.id, p.name]));
+  const byBill = {};
+  (items || []).forEach(i => { if (!byBill[i.sale_id]) byBill[i.sale_id] = []; byBill[i.sale_id].push(i); });
 
-  box.innerHTML = '<h2>RS MART - Sales History</h2>';
-
-  if (!data || data.length === 0) {
-    box.innerHTML += '<p>No bills found.</p>';
-    return;
-  }
-
-  data.forEach(s => {
-    box.innerHTML += `
-      <div style="border:1px solid #ccc;padding:12px;margin:10px 0;border-radius:8px">
-        <b>${s.bill_number || ''}</b><br>
-        Date: ${new Date(s.created_at).toLocaleString()}<br>
-        Payment: ${s.payment_method || ''}<br>
-        Total: ₹${s.total}
-      </div>`;
+  box.innerHTML = '<h2>RS MART - Sales History</h2><p class="small">Latest 100 bills.</p>';
+  bills.forEach(bill => {
+    const rows = byBill[bill.id] || [];
+    const card = document.createElement('section');
+    card.style.cssText = 'border:1px solid #ccc;padding:12px;margin:10px 0;border-radius:8px';
+    card.innerHTML = '<b>' + escapeHTML(bill.bill_number || ('Bill #' + bill.id)) + '</b><br>Date: ' +
+      escapeHTML(new Date(bill.created_at).toLocaleString('en-IN')) + '<br>Payment: ' +
+      escapeHTML(bill.payment_method || '-') + '<br>Total: ₹' + Number(bill.total || 0).toFixed(2) +
+      '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button type="button" class="detailsBtn">View Details</button>' +
+      '<button type="button" class="reprintBtn" style="background:#16833b;color:white">Reprint Bill</button></div>' +
+      '<div class="detailsBox" style="display:none;margin-top:10px"></div>';
+    const details = card.querySelector('.detailsBox');
+    const detailsBtn = card.querySelector('.detailsBtn');
+    detailsBtn.addEventListener('click', () => {
+      const open = details.style.display === 'none';
+      details.style.display = open ? 'block' : 'none';
+      detailsBtn.textContent = open ? 'Hide Details' : 'View Details';
+      if (open && !details.dataset.loaded) {
+        details.dataset.loaded = '1';
+        details.innerHTML = rows.length ? '<table style="width:100%"><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr>' +
+          rows.map(i => '<tr><td>' + escapeHTML(names[i.product_id] || 'Product') + '</td><td>' +
+          Number(i.quantity || 0) + '</td><td>₹' + Number(i.selling_price || 0).toFixed(2) +
+          '</td><td>₹' + Number(i.total || 0).toFixed(2) + '</td></tr>').join('') + '</table>' :
+          '<p class="small">No item details available.</p>';
+      }
+    });
+    card.querySelector('.reprintBtn').addEventListener('click', () => reprintHistoryBill(bill, rows, names));
+    box.appendChild(card);
   });
+}
+
+function reprintHistoryBill(bill, items, names) {
+  let receipt = document.getElementById('historyReceiptPrint');
+  if (!receipt) { receipt = document.createElement('div'); receipt.id = 'historyReceiptPrint'; document.body.appendChild(receipt); }
+  receipt.innerHTML = '<div style="text-align:center"><h2>RS MART</h2>Thank you! Visit Again</div>' +
+    '<div>Bill: ' + escapeHTML(bill.bill_number || ('#' + bill.id)) + '</div>' +
+    '<div>Date: ' + escapeHTML(new Date(bill.created_at).toLocaleString('en-IN')) + '</div>' +
+    '<div>Payment: ' + escapeHTML(bill.payment_method || '-') + '</div><hr><table style="width:100%">' +
+    '<tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr>' +
+    (items || []).map(i => '<tr><td>' + escapeHTML(names[i.product_id] || 'Product') + '</td><td>' +
+      Number(i.quantity || 0) + '</td><td>' + Number(i.selling_price || 0).toFixed(2) +
+      '</td><td>' + Number(i.total || 0).toFixed(2) + '</td></tr>').join('') +
+    '</table><hr><h3 style="text-align:right">TOTAL: ₹' + Number(bill.total || 0).toFixed(2) + '</h3>';
+  let style = document.getElementById('historyReprintStyle');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'historyReprintStyle';
+    style.textContent = '@media print{@page{size:58mm auto;margin:3mm}body.history-reprint *{visibility:hidden!important}body.history-reprint #historyReceiptPrint,body.history-reprint #historyReceiptPrint *{visibility:visible!important}body.history-reprint #historyReceiptPrint{display:block!important;position:absolute;left:0;top:0;width:52mm;font:10px Arial,sans-serif;color:#000;background:#fff}}';
+    document.head.appendChild(style);
+  }
+  document.body.classList.add('history-reprint');
+  window.print();
+  document.body.classList.remove('history-reprint');
 }
 
 const historyButton = document.createElement('button');
