@@ -104,6 +104,25 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <p id="editProductMessage"></p>
   </section>
 
+  <section class="card no-print" id="stockAdjustmentSection">
+    <h2>Stock Adjustment</h2>
+    <select id="adjustProduct"><option value="">Select product</option></select>
+    <input id="adjustQuantity" type="number" step="1" placeholder="Quantity change (+ add / - reduce)">
+    <input id="adjustReason" maxlength="120" placeholder="Reason (damage, count correction, etc.)">
+    <button type="button" id="adjustStockButton" onclick="adjustStock()">Save Stock Adjustment</button>
+    <p id="adjustStockMessage" class="small"></p>
+  </section>
+
+  <section class="card no-print" id="salesReturnSection">
+    <h2>Sales Return</h2>
+    <select id="returnSaleItem"><option value="">Select sold item / bill</option></select>
+    <input id="returnQuantity" type="number" min="0.01" step="0.01" placeholder="Return quantity">
+    <input id="returnNote" maxlength="120" placeholder="Return reason (optional)">
+    <button type="button" id="processReturnButton" onclick="processSalesReturn()">Process Return & Add Stock</button>
+    <p id="returnMessage" class="small"></p>
+    <div id="returnHistory" class="small">Select a sold item to process a return.</div>
+  </section>
+
   <section class="card no-print" id="barcodeLabelSection">
     <h2>Barcode Label Printing (50 × 30 mm)</h2>
     <select id="labelProduct"><option value="">Select product</option></select>
@@ -516,6 +535,59 @@ async function deleteProduct(productId) {
   }
 }
 
+
+async function adjustStock() {
+  const button=el('adjustStockButton'), productId=Number(el('adjustProduct').value);
+  const change=Number(el('adjustQuantity').value), reason=el('adjustReason').value.trim();
+  if(!Number.isInteger(productId)||productId<=0||!Number.isFinite(change)||!Number.isInteger(change)||change===0||reason.length<2){
+    setMessage('adjustStockMessage','Select product, enter a non-zero whole quantity (+/-), and reason.',true);return;
+  }
+  button.disabled=true;setMessage('adjustStockMessage','Saving stock adjustment...',false);
+  try{
+    const {data,error}=await db.rpc('adjust_product_stock',{p_product_id:productId,p_quantity_change:change,p_reason:reason});
+    if(error)throw error;
+    el('adjustQuantity').value='';el('adjustReason').value='';
+    setMessage('adjustStockMessage','Stock adjustment saved. Reference: '+data,false);
+    await loadProducts();
+  }catch(error){setMessage('adjustStockMessage','Adjustment failed: '+error.message,true);}
+  finally{button.disabled=false;}
+}
+
+async function loadReturnableItems() {
+  try{
+    const {data,error}=await db.rpc('get_returnable_sale_items');
+    if(error)throw error;
+    const rows=data||[];
+    el('returnSaleItem').innerHTML='<option value="">Select sold item / bill</option>'+rows.map(r=>
+      '<option value="'+Number(r.sale_item_id)+'" data-remaining="'+Number(r.remaining_quantity)+'">'+
+      escapeHTML(r.bill_number)+' | '+escapeHTML(r.product_name)+' | Sold '+Number(r.sold_quantity)+
+      ' | Returned '+Number(r.returned_quantity)+' | Left '+Number(r.remaining_quantity)+'</option>').join('');
+    el('returnHistory').textContent=rows.length?'Returnable sold items: '+rows.length:'No returnable sold items found.';
+  }catch(error){el('returnHistory').textContent='Could not load returnable items: '+error.message;}
+}
+
+async function processSalesReturn() {
+  const button=el('processReturnButton'), saleItemId=Number(el('returnSaleItem').value);
+  const qty=Number(el('returnQuantity').value), note=el('returnNote').value.trim();
+  const option=el('returnSaleItem').selectedOptions[0];
+  const remaining=option?Number(option.dataset.remaining):0;
+  if(!Number.isInteger(saleItemId)||saleItemId<=0||!Number.isFinite(qty)||qty<=0||qty>remaining){
+    setMessage('returnMessage','Select sold item and enter a valid quantity within the remaining return quantity.',true);return;
+  }
+  if(!confirm('Confirm return of '+qty+' item(s)? Stock will be increased.'))return;
+  button.disabled=true;setMessage('returnMessage','Processing sales return...',false);
+  try{
+    const {data,error}=await db.rpc('process_sales_return',{
+      p_sale_item_id:saleItemId,p_quantity:qty,p_note:note||null
+    });
+    if(error)throw error;
+    el('returnQuantity').value='';el('returnNote').value='';
+    setMessage('returnMessage','Sales return saved. Stock updated. Return ID: '+data,false);
+    await loadProducts();await loadReturnableItems();await loadCustomers();
+  }catch(error){setMessage('returnMessage','Return failed: '+error.message,true);}
+  finally{button.disabled=false;}
+}
+
 async function loadProducts() {
   setMessage('listMessage', 'Loading products...', false);
   try {
@@ -531,6 +603,8 @@ async function loadProducts() {
     ).join('');
     el('labelProduct').innerHTML = '<option value="">Select product</option>' +
       allProducts.map(p => '<option value="' + p.id + '">' + escapeHTML(p.name) + '</option>').join('');
+    el('adjustProduct').innerHTML = '<option value="">Select product</option>' +
+      allProducts.map(p => '<option value="' + p.id + '">' + escapeHTML(p.name) + ' (Stock: ' + Number(p.stock || 0) + ')</option>').join('');
     el('purchaseProduct').innerHTML = '<option value="">Select product</option>' +
       allProducts.map(p => '<option value="' + p.id + '">' + escapeHTML(p.name) +
       ' (Stock: ' + Number(p.stock || 0) + ')</option>').join('');
@@ -824,6 +898,7 @@ function newBill() {
 setProfitDateDefaults();
 loadProducts();
 loadCustomers();
+loadReturnableItems();
 loadPurchaseHistory();
 loadExpenseHistory();
 
