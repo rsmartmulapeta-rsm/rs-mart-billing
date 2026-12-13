@@ -87,6 +87,16 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <div id="purchaseHistory" class="small">Purchase history loads here.</div>
   </section>
 
+  <section class="card no-print" id="expenseSection">
+    <h2>Expense Management</h2>
+    <input id="expenseDescription" type="text" maxlength="120" placeholder="Expense Description (Rent, Current Bill, etc.)">
+    <input id="expenseAmount" type="number" min="0.01" step="0.01" placeholder="Expense Amount (₹)">
+    <button type="button" id="saveExpenseButton" onclick="recordExpense()">Save Expense</button>
+    <p id="expenseMessage"></p>
+    <h3>Recent Expenses</h3>
+    <div id="expenseHistory" class="small">Expense history loads here.</div>
+  </section>
+
   <section class="card no-print" id="productBillingSection">
     <h2>Product Billing</h2>
     <input id="product" list="productOptions" placeholder="Type/select product name">
@@ -189,6 +199,7 @@ async function saveProduct() {
     ['barcode','pname','purchase','mrp','selling','stock'].forEach(id => el(id).value = '');
     await loadProducts();
 loadPurchaseHistory();
+loadExpenseHistory();
   } catch (error) {
     setMessage('productMessage', 'Product save failed: ' + error.message, true);
   } finally {
@@ -252,6 +263,49 @@ async function loadPurchaseHistory() {
         Number(p.total).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
   } catch (error) {
     el('purchaseHistory').textContent = 'Could not load purchase history: ' + error.message;
+  }
+}
+
+
+async function recordExpense() {
+  const button = el('saveExpenseButton');
+  const description = el('expenseDescription').value.trim();
+  const amount = Number(el('expenseAmount').value);
+  if (!description || !Number.isFinite(amount) || amount <= 0) {
+    setMessage('expenseMessage', 'Enter expense description and a valid amount.', true);
+    return;
+  }
+  button.disabled = true;
+  setMessage('expenseMessage', 'Saving expense...', false);
+  try {
+    const { data, error } = await db.rpc('record_expense', {
+      p_description: description,
+      p_amount: amount
+    });
+    if (error) throw error;
+    setMessage('expenseMessage', 'Expense saved successfully. ID: ' + data, false);
+    el('expenseDescription').value = '';
+    el('expenseAmount').value = '';
+    await loadExpenseHistory();
+  } catch (error) {
+    setMessage('expenseMessage', 'Expense save failed: ' + error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadExpenseHistory() {
+  try {
+    const { data, error } = await db.rpc('get_recent_expenses', { p_limit: 10 });
+    if (error) throw error;
+    const rows = data || [];
+    el('expenseHistory').innerHTML = !rows.length ? 'No expenses recorded yet.' :
+      '<table><thead><tr><th>Date</th><th>Description</th><th>Amount</th></tr></thead><tbody>' +
+      rows.map(e => '<tr><td>' + new Date(e.created_at).toLocaleString() +
+        '</td><td>' + escapeHTML(e.description) + '</td><td>₹' +
+        Number(e.amount).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
+  } catch (error) {
+    el('expenseHistory').textContent = 'Could not load expenses: ' + error.message;
   }
 }
 
@@ -528,6 +582,14 @@ async function showDailyReport() {
   }
 
   const bills = data || [];
+  const { data: expenseTotalData, error: expenseError } = await db.rpc('get_expenses_for_day', {
+    p_day: start.toISOString().slice(0,10)
+  });
+  if (expenseError) {
+    box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(expenseError.message) + '</p>';
+    return;
+  }
+  const dailyExpenses = Number(expenseTotalData || 0);
   const total = bills.reduce((s,b) => s + Number(b.total || 0),0);
   const paymentMethods = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Customer Credit'];
   const paymentTotals = Object.fromEntries(paymentMethods.map(method => [
@@ -541,6 +603,9 @@ async function showDailyReport() {
     <p>Date: ${start.toLocaleDateString('en-IN')}</p>
     <p>Total Bills: ${bills.length}</p>
     <p>Total Sales: ₹${total.toFixed(2)}</p>
+    <p>Today's Expenses: ₹${dailyExpenses.toFixed(2)}</p>
+    <p><strong>Sales minus Expenses: ₹${(total - dailyExpenses).toFixed(2)}</strong></p>
+    <p class="small">This is sales less recorded expenses, not accounting net profit.</p>
     <hr>
     <h3>Payment-wise Collection</h3>
     ${paymentMethods.map(method =>
