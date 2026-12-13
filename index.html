@@ -111,6 +111,10 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <p id="customerPaymentMessage"></p>
     <h3>Customer Balances</h3>
     <div id="customerList" class="small">Customer balances load here.</div>
+    <h3>Customer Ledger / Statement</h3>
+    <select id="ledgerCustomer"><option value="">Select customer</option></select>
+    <button type="button" onclick="loadCustomerLedger()">View Ledger</button>
+    <div id="customerLedger" class="small">Select a customer to view credit bills and payments.</div>
   </section>
 
   <section class="card no-print" id="productBillingSection">
@@ -465,12 +469,50 @@ async function loadCustomers() {
       '<option value="' + x.id + '">' + escapeHTML(x.name) + (x.phone ? ' - ' + escapeHTML(x.phone) : '') + '</option>').join('');
     el('billCustomer').innerHTML = '<option value="">Select customer for credit bill</option>' + rows.map(x =>
       '<option value="' + x.id + '">' + escapeHTML(x.name) + ' (Due: ₹' + Number(x.balance).toFixed(2) + ')</option>').join('');
+    el('ledgerCustomer').innerHTML = '<option value="">Select customer</option>' + rows.map(x =>
+      '<option value="' + x.id + '">' + escapeHTML(x.name) + '</option>').join('');
     el('customerList').innerHTML = !rows.length ? 'No customers added yet.' :
       '<table><thead><tr><th>Customer</th><th>Mobile</th><th>Balance Due</th></tr></thead><tbody>' +
       rows.map(x => '<tr><td>' + escapeHTML(x.name) + '</td><td>' + escapeHTML(x.phone || '') +
       '</td><td>₹' + Number(x.balance).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
   } catch (error) { el('customerList').textContent = 'Could not load customers: ' + error.message; }
 }
+async function loadCustomerLedger() {
+  const customerId = Number(el('ledgerCustomer').value);
+  if (!Number.isInteger(customerId) || customerId <= 0) {
+    el('customerLedger').textContent = 'Please select a customer.';
+    return;
+  }
+  el('customerLedger').textContent = 'Loading customer ledger...';
+  try {
+    const { data, error } = await db.rpc('get_customer_ledger', {
+      p_customer_id: customerId,
+      p_limit: 100
+    });
+    if (error) throw error;
+    const rows = data || [];
+    if (!rows.length) {
+      el('customerLedger').textContent = 'No credit bills or payments recorded for this customer.';
+      return;
+    }
+    el('customerLedger').innerHTML =
+      '<table><thead><tr><th>Date</th><th>Details</th><th>Debit</th><th>Payment</th><th>Balance</th></tr></thead><tbody>' +
+      rows.map(r => {
+        const debit = r.entry_type === 'debit' ? Number(r.amount) : 0;
+        const credit = r.entry_type === 'credit' ? Number(r.amount) : 0;
+        const details = r.bill_number ? 'Bill ' + escapeHTML(r.bill_number) :
+          escapeHTML(r.note || (r.entry_type === 'credit' ? 'Payment received' : 'Credit sale'));
+        return '<tr><td>' + new Date(r.created_at).toLocaleString('en-IN') +
+          '</td><td>' + details + '</td><td>₹' + debit.toFixed(2) +
+          '</td><td>₹' + credit.toFixed(2) + '</td><td>₹' +
+          Number(r.running_balance).toFixed(2) + '</td></tr>';
+      }).join('') + '</tbody></table><p class="small">Showing latest ' +
+      rows.length + ' entries. Balance is calculated from the full customer history.</p>';
+  } catch (error) {
+    el('customerLedger').textContent = 'Could not load customer ledger: ' + error.message;
+  }
+}
+
 async function saveCustomer() {
   const button=el('saveCustomerButton'), name=el('customerName').value.trim(), phone=el('customerPhone').value.trim();
   if(!name){setMessage('customerMessage','Enter customer name.',true);return;}
