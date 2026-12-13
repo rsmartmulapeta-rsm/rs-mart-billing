@@ -406,6 +406,51 @@ historyButton.textContent = 'Sales History';
 historyButton.style.cssText = 'padding:12px;background:#f28c28;color:white;border:0;border-radius:6px;margin:12px;cursor:pointer';
 historyButton.onclick = showSalesHistory;
 document.body.insertBefore(historyButton, document.body.firstChild);
+</script><script>
+async function showDailyReport() {
+  const box = document.getElementById('dailyReportBox') ||
+    document.body.appendChild(document.createElement('div'));
+
+  box.id = 'dailyReportBox';
+  box.style.cssText = 'background:white;padding:18px;margin:15px;border-radius:10px';
+  box.innerHTML = '<h2>RS MART - Daily Sales Report</h2><p>Loading...</p>';
+
+  const start = new Date();
+  start.setHours(0,0,0,0);
+
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+
+  const {data,error} = await db.from('sales')
+    .select('total,payment_method,created_at')
+    .gte('created_at',start.toISOString())
+    .lt('created_at',end.toISOString());
+
+  if(error) {
+    box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(error.message) + '</p>';
+    return;
+  }
+
+  const bills = data || [];
+  const total = bills.reduce((s,b) => s + Number(b.total || 0),0);
+  const cash = bills.filter(b => b.payment_method === 'Cash')
+    .reduce((s,b) => s + Number(b.total || 0),0);
+  const upi = bills.filter(b => b.payment_method === 'UPI')
+    .reduce((s,b) => s + Number(b.total || 0),0);
+
+  box.innerHTML = `
+    <h2>RS MART - Daily Sales Report</h2>
+    <p>Total Bills: ${bills.length}</p>
+    <p>Total Sales: ₹${total.toFixed(2)}</p>
+    <p>Cash Collection: ₹${cash.toFixed(2)}</p>
+    <p>UPI Collection: ₹${upi.toFixed(2)}</p>`;
+}
+
+const reportButton = document.createElement('button');
+reportButton.textContent = 'Daily Sales Report';
+reportButton.style.cssText = 'padding:12px;background:#16833b;color:white;border:0;border-radius:7px;margin:12px';
+reportButton.onclick = showDailyReport;
+document.body.insertBefore(reportButton, document.body.firstChild);
 </script>
 </body>
 </html>
