@@ -29,6 +29,19 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
  .card{padding:12px;overflow-x:auto}
  th,td{padding:7px;font-size:13px}
 }
+#labelPrintArea{display:none}
+@media print{
+  body.labels-printing *{visibility:hidden!important}
+  body.labels-printing #labelPrintArea,
+  body.labels-printing #labelPrintArea *{visibility:visible!important}
+  body.labels-printing #labelPrintArea{display:block!important;position:absolute;left:0;top:0;width:50mm}
+  body.labels-printing .barcode-label{width:50mm;height:30mm;box-sizing:border-box;padding:1.5mm 2mm;page-break-after:always;break-after:page;overflow:hidden;text-align:center;font-family:Arial,sans-serif;color:#000}
+  body.labels-printing .barcode-label:last-child{page-break-after:auto;break-after:auto}
+  body.labels-printing .label-name{font-size:9pt;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:1mm}
+  body.labels-printing .label-prices{display:flex;justify-content:space-between;font-size:8pt;margin-top:0.5mm}
+  body.labels-printing .barcode-label svg{width:44mm!important;height:14mm!important}
+  @page{size:50mm 30mm;margin:0}
+}
 #receiptPrintHeader{display:none}
 @media print{
  @page{size:80mm auto;margin:4mm}
@@ -74,6 +87,17 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <p id="productMessage"></p>
     <p class="small">Note: Category selection is not connected in this version.</p>
   </section>
+
+  <section class="card no-print" id="barcodeLabelSection">
+    <h2>Barcode Label Printing (50 × 30 mm)</h2>
+    <select id="labelProduct"><option value="">Select product</option></select>
+    <input id="labelQuantity" type="number" min="1" max="200" step="1" value="1" placeholder="Number of labels">
+    <p class="small">Barcode leni product ki automatic RS MART barcode create chestundi. Print settings lo actual label paper 50 × 30 mm select cheyyandi.</p>
+    <button type="button" id="prepareLabelsButton" onclick="prepareBarcodeLabels()">Prepare Labels</button>
+    <button type="button" id="printLabelsButton" onclick="printBarcodeLabels()" disabled>Print Barcode Labels</button>
+    <p id="labelMessage" class="small"></p>
+  </section>
+  <div id="labelPrintArea" aria-hidden="true"></div>
 
   <section class="card no-print" id="purchaseSection">
     <h2>Purchase / Stock In</h2>
@@ -166,6 +190,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   </section>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
@@ -192,6 +217,66 @@ function setMessage(id, message, isError) {
   node.textContent = message || '';
   node.className = isError ? 'error' : 'status';
 }
+
+async function prepareBarcodeLabels() {
+  const button = el('prepareLabelsButton');
+  const productId = Number(el('labelProduct').value);
+  const quantity = Number(el('labelQuantity').value);
+  if (!Number.isInteger(productId) || productId <= 0 ||
+      !Number.isInteger(quantity) || quantity < 1 || quantity > 200) {
+    setMessage('labelMessage', 'Select a product and enter 1 to 200 labels.', true);
+    return;
+  }
+  const product = allProducts.find(p => Number(p.id) === productId);
+  if (!product) {
+    setMessage('labelMessage', 'Product not found. Refresh products and try again.', true);
+    return;
+  }
+  button.disabled = true;
+  setMessage('labelMessage', 'Preparing barcode labels...', false);
+  try {
+    let barcode = product.barcode;
+    if (!barcode || !String(barcode).trim()) {
+      const { data, error } = await db.rpc('assign_product_barcode', { p_product_id: productId });
+      if (error) throw error;
+      barcode = data;
+      product.barcode = barcode;
+      await loadProducts();
+    }
+    if (!window.JsBarcode) throw new Error('Barcode library did not load. Check internet and refresh.');
+    const label = '<div class="barcode-label"><div class="label-name">' + escapeHTML(product.name) +
+      '</div><svg class="product-barcode"></svg><div class="label-prices"><span>MRP ₹' +
+      Number(product.mrp || 0).toFixed(2) + '</span><strong>₹' +
+      Number(product.selling_price || 0).toFixed(2) + '</strong></div></div>';
+    el('labelPrintArea').innerHTML = Array.from({length: quantity}, () => label).join('');
+    el('labelPrintArea').querySelectorAll('.product-barcode').forEach(svg => {
+      window.JsBarcode(svg, String(barcode), {
+        format: 'CODE128', displayValue: true, fontSize: 9,
+        height: 34, margin: 0, textMargin: 1, width: 1.35
+      });
+    });
+    el('printLabelsButton').disabled = false;
+    setMessage('labelMessage', 'Ready: ' + quantity + ' label(s) for ' + product.name +
+      '. Barcode: ' + barcode, false);
+  } catch (error) {
+    el('printLabelsButton').disabled = true;
+    setMessage('labelMessage', 'Could not prepare labels: ' + error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function printBarcodeLabels() {
+  if (!el('labelPrintArea').children.length) {
+    setMessage('labelMessage', 'Prepare labels first.', true);
+    return;
+  }
+  document.body.classList.add('labels-printing');
+  window.print();
+  setTimeout(() => document.body.classList.remove('labels-printing'), 1000);
+}
+
+window.addEventListener('afterprint', () => document.body.classList.remove('labels-printing'));
 
 async function saveProduct() {
   const button = el('saveProductButton');
@@ -351,6 +436,8 @@ async function loadProducts() {
     el('productOptions').innerHTML = allProducts.map(p =>
       '<option value="' + escapeHTML(p.name) + '"></option>'
     ).join('');
+    el('labelProduct').innerHTML = '<option value="">Select product</option>' +
+      allProducts.map(p => '<option value="' + p.id + '">' + escapeHTML(p.name) + '</option>').join('');
     el('purchaseProduct').innerHTML = '<option value="">Select product</option>' +
       allProducts.map(p => '<option value="' + p.id + '">' + escapeHTML(p.name) +
       ' (Stock: ' + Number(p.stock || 0) + ')</option>').join('');
