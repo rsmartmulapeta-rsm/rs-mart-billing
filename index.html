@@ -75,6 +75,18 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <p class="small">Note: Category selection is not connected in this version.</p>
   </section>
 
+  <section class="card no-print" id="purchaseSection">
+    <h2>Purchase / Stock In</h2>
+    <select id="purchaseProduct"><option value="">Select product</option></select>
+    <input id="purchaseQty" type="number" min="0.01" step="0.01" placeholder="Purchase Quantity">
+    <input id="purchaseRate" type="number" min="0" step="0.01" placeholder="Purchase Rate per unit">
+    <p id="purchaseTotal" class="small">Purchase Total: ₹0.00</p>
+    <button type="button" id="recordPurchaseButton" onclick="recordPurchase()">Save Purchase & Add Stock</button>
+    <p id="purchaseMessage"></p>
+    <h3>Recent Purchases</h3>
+    <div id="purchaseHistory" class="small">Purchase history loads here.</div>
+  </section>
+
   <section class="card no-print" id="productBillingSection">
     <h2>Product Billing</h2>
     <input id="product" list="productOptions" placeholder="Type/select product name">
@@ -176,10 +188,70 @@ async function saveProduct() {
     setMessage('productMessage', 'Product saved successfully.', false);
     ['barcode','pname','purchase','mrp','selling','stock'].forEach(id => el(id).value = '');
     await loadProducts();
+loadPurchaseHistory();
   } catch (error) {
     setMessage('productMessage', 'Product save failed: ' + error.message, true);
   } finally {
     button.disabled = false;
+  }
+}
+
+ 
+function updatePurchaseTotal() {
+  const qty = Number(el('purchaseQty').value || 0);
+  const rate = Number(el('purchaseRate').value || 0);
+  el('purchaseTotal').textContent = 'Purchase Total: ₹' + (qty * rate).toFixed(2);
+}
+el('purchaseQty').addEventListener('input', updatePurchaseTotal);
+el('purchaseRate').addEventListener('input', updatePurchaseTotal);
+
+async function recordPurchase() {
+  const button = el('recordPurchaseButton');
+  const productId = Number(el('purchaseProduct').value);
+  const qty = Number(el('purchaseQty').value);
+  const rate = Number(el('purchaseRate').value);
+  if (!Number.isInteger(productId) || productId <= 0 ||
+      !Number.isFinite(qty) || qty <= 0 ||
+      !Number.isFinite(rate) || rate < 0) {
+    setMessage('purchaseMessage', 'Select product and enter valid quantity and purchase rate.', true);
+    return;
+  }
+  button.disabled = true;
+  setMessage('purchaseMessage', 'Saving purchase...', false);
+  try {
+    const { data, error } = await db.rpc('record_purchase', {
+      p_product_id: productId,
+      p_quantity: qty,
+      p_purchase_price: rate
+    });
+    if (error) throw error;
+    setMessage('purchaseMessage', 'Purchase saved. Stock updated successfully. Purchase ID: ' + data, false);
+    el('purchaseQty').value = '';
+    el('purchaseRate').value = '';
+    updatePurchaseTotal();
+    await loadProducts();
+    await loadPurchaseHistory();
+  } catch (error) {
+    setMessage('purchaseMessage', 'Purchase save failed: ' + error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadPurchaseHistory() {
+  try {
+    const { data, error } = await db.from('purchases')
+      .select('id,purchase_number,product_id,quantity,purchase_price,total,created_at,products(name)')
+      .order('created_at', { ascending: false }).limit(10);
+    if (error) throw error;
+    el('purchaseHistory').innerHTML = !data || !data.length ? 'No purchases recorded yet.' :
+      '<table><thead><tr><th>Date</th><th>Product</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead><tbody>' +
+      data.map(p => '<tr><td>' + new Date(p.created_at).toLocaleString() + '</td><td>' +
+        escapeHTML(p.products && p.products.name || '') + '</td><td>' + Number(p.quantity) +
+        '</td><td>₹' + Number(p.purchase_price).toFixed(2) + '</td><td>₹' +
+        Number(p.total).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
+  } catch (error) {
+    el('purchaseHistory').textContent = 'Could not load purchase history: ' + error.message;
   }
 }
 
@@ -196,6 +268,9 @@ async function loadProducts() {
     el('productOptions').innerHTML = allProducts.map(p =>
       '<option value="' + escapeHTML(p.name) + '"></option>'
     ).join('');
+    el('purchaseProduct').innerHTML = '<option value="">Select product</option>' +
+      allProducts.map(p => '<option value="' + p.id + '">' + escapeHTML(p.name) +
+      ' (Stock: ' + Number(p.stock || 0) + ')</option>').join('');
 
     const outOfStock = allProducts.filter(p => Number(p.stock || 0) <= 0);
     const lowStock = allProducts.filter(p => Number(p.stock || 0) > 0 && Number(p.stock || 0) <= 5);
