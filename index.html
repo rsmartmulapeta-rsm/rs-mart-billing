@@ -7,6 +7,9 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f5f5;font-family:Arial,sans-serif;color:#222}
+body:not(.authenticated)>:not(#loginScreen){display:none!important}
+#loginScreen{display:block!important}
+body.authenticated #loginScreen{display:none!important}
 header{background:#f28c28;color:#fff;padding:18px;text-align:center}
 header h1{margin:0;font-size:30px}
 header p{margin:5px 0 0}
@@ -58,9 +61,24 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 </style>
 </head>
 <body>
+
+<section id="loginScreen" class="card" style="max-width:420px;margin:12vh auto;padding:24px">
+  <h2 style="text-align:center">RS MART Admin Login</h2>
+  <p class="small">Sign in with the authorized RS MART admin account.</p>
+  <form id="loginForm">
+    <label for="loginEmail">Email</label>
+    <input id="loginEmail" type="email" autocomplete="username" value="rsmart.mulapeta@gmail.com" required>
+    <label for="loginPassword">Password</label>
+    <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter password" required>
+    <button id="loginButton" type="submit" style="width:100%;margin-top:10px">Sign In</button>
+  </form>
+  <p id="loginMessage" class="error" role="status"></p>
+</section>
+
 <header>
   <h1>RS MART</h1>
   <p>EVERY DAY SHOPPING</p>
+  <button type="button" onclick="rsMartLogout()" style="margin-top:10px;background:#333">Logout</button>
 </header>
 
 <main>
@@ -240,6 +258,57 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 const SUPABASE_URL = 'https://dzrujnsdcbhjdhalivqd.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD';
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const RS_MART_ADMIN_EMAIL = 'rsmart.mulapeta@gmail.com';
+let appStarted = false;
+
+function showLogin(message) {
+  document.body.classList.remove('authenticated');
+  const node = document.getElementById('loginMessage');
+  if (node) node.textContent = message || '';
+}
+
+function startAuthenticatedApp(user) {
+  if (!user || String(user.email || '').toLowerCase() !== RS_MART_ADMIN_EMAIL) {
+    showLogin('This account is not authorized for RS MART.');
+    return;
+  }
+  document.body.classList.add('authenticated');
+  document.getElementById('loginMessage').textContent = '';
+  if (!appStarted) {
+    appStarted = true;
+    initRsMartApp();
+  }
+}
+
+async function handleRsMartLogin(event) {
+  event.preventDefault();
+  const button = document.getElementById('loginButton');
+  const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+  const password = document.getElementById('loginPassword').value;
+  const message = document.getElementById('loginMessage');
+  if (email !== RS_MART_ADMIN_EMAIL) {
+    message.textContent = 'Only the authorized RS MART admin email can sign in.';
+    return;
+  }
+  button.disabled = true;
+  message.textContent = 'Signing in...';
+  const { data, error } = await db.auth.signInWithPassword({ email, password });
+  button.disabled = false;
+  if (error) {
+    message.textContent = 'Login failed: ' + error.message;
+    return;
+  }
+  document.getElementById('loginPassword').value = '';
+  startAuthenticatedApp(data.user);
+}
+
+async function rsMartLogout() {
+  const { error } = await db.auth.signOut();
+  appStarted = false;
+  showLogin(error ? 'Signed out locally. ' + error.message : 'You have been signed out.');
+}
+
+document.getElementById('loginForm').addEventListener('submit', handleRsMartLogin);
 
 let allProducts = [];
 let cart = [];
@@ -937,12 +1006,14 @@ function newBill() {
   setMessage('message', '', false);
 }
 
-setProfitDateDefaults();
-loadProducts();
-loadCustomers();
-loadReturnableItems();
-loadPurchaseHistory();
-loadExpenseHistory();
+function initRsMartApp() {
+  setProfitDateDefaults();
+  loadProducts();
+  loadCustomers();
+  loadReturnableItems();
+  loadPurchaseHistory();
+  loadExpenseHistory();
+}
 
 // Barcode scanners act like a keyboard: scan the barcode and press Enter.
 // Match the scanned code, fill the selling price, and add the item.
@@ -1118,6 +1189,21 @@ reportButton.textContent = 'Daily Sales Report';
 reportButton.style.cssText = 'padding:12px;background:#16833b;color:white;border:0;border-radius:7px;margin:12px';
 reportButton.onclick = showDailyReport;
 document.body.insertBefore(reportButton, document.body.firstChild);
+db.auth.getSession().then(({data,error}) => {
+  if (error) { showLogin('Session check failed: ' + error.message); return; }
+  if (data.session) startAuthenticatedApp(data.session.user);
+  else showLogin('');
+}).catch(error => showLogin('Could not check login: ' + error.message));
+
+db.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_OUT') {
+    appStarted = false;
+    showLogin('You have been signed out.');
+  } else if (event === 'SIGNED_IN' && session) {
+    startAuthenticatedApp(session.user);
+  }
+});
+
 </script>
 </body>
 </html>
