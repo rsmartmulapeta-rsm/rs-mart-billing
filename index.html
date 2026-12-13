@@ -360,6 +360,52 @@ function newBill() {
 }
 
 loadProducts();
+</script><script>
+async function showSalesHistory() {
+  let box = document.getElementById('salesHistoryBox');
+
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'salesHistoryBox';
+    box.style.padding = '15px';
+    document.body.appendChild(box);
+  }
+
+  box.innerHTML = '<h2>RS MART - Sales History</h2><p>Loading...</p>';
+
+  const { data, error } = await db
+    .from('sales')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    box.innerHTML = '<h2>Sales History</h2><p>' + error.message + '</p>';
+    return;
+  }
+
+  box.innerHTML = '<h2>RS MART - Sales History</h2>';
+
+  if (!data || data.length === 0) {
+    box.innerHTML += '<p>No bills found.</p>';
+    return;
+  }
+
+  data.forEach(s => {
+    box.innerHTML += `
+      <div style="border:1px solid #ccc;padding:12px;margin:10px 0;border-radius:8px">
+        <b>${s.bill_number || ''}</b><br>
+        Date: ${new Date(s.created_at).toLocaleString()}<br>
+        Payment: ${s.payment_method || ''}<br>
+        Total: ₹${s.total}
+      </div>`;
+  });
+}
+
+const historyButton = document.createElement('button');
+historyButton.textContent = 'Sales History';
+historyButton.style.cssText = 'padding:12px;background:#f28c28;color:white;border:0;border-radius:6px;margin:12px;cursor:pointer';
+historyButton.onclick = showSalesHistory;
+document.body.insertBefore(historyButton, document.body.firstChild);
 </script>
 </body>
 </html>
