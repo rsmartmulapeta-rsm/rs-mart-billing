@@ -251,14 +251,12 @@ async function recordPurchase() {
 
 async function loadPurchaseHistory() {
   try {
-    const { data, error } = await db.from('purchases')
-      .select('id,purchase_number,product_id,quantity,purchase_price,total,created_at,products(name)')
-      .order('created_at', { ascending: false }).limit(10);
+    const { data, error } = await db.rpc('get_recent_purchases', { p_limit: 10 });
     if (error) throw error;
     el('purchaseHistory').innerHTML = !data || !data.length ? 'No purchases recorded yet.' :
       '<table><thead><tr><th>Date</th><th>Product</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead><tbody>' +
       data.map(p => '<tr><td>' + new Date(p.created_at).toLocaleString() + '</td><td>' +
-        escapeHTML(p.products && p.products.name || '') + '</td><td>' + Number(p.quantity) +
+        escapeHTML(p.product_name || '') + '</td><td>' + Number(p.quantity) +
         '</td><td>₹' + Number(p.purchase_price).toFixed(2) + '</td><td>₹' +
         Number(p.total).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
   } catch (error) {
