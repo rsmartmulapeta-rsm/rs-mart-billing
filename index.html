@@ -1076,6 +1076,11 @@ async function showDailyReport() {
   }
 
   const bills = data || [];
+  const localDay = [
+    start.getFullYear(),
+    String(start.getMonth() + 1).padStart(2, '0'),
+    String(start.getDate()).padStart(2, '0')
+  ].join('-');
   const { data: expenseTotalData, error: expenseError } = await db.rpc('get_expenses_for_day', {
     p_day: localDay
   });
@@ -1083,11 +1088,6 @@ async function showDailyReport() {
     box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(expenseError.message) + '</p>';
     return;
   }
-  const localDay = [
-    start.getFullYear(),
-    String(start.getMonth() + 1).padStart(2, '0'),
-    String(start.getDate()).padStart(2, '0')
-  ].join('-');
   const dailyExpenses = Number(expenseTotalData || 0);
   const total = bills.reduce((s,b) => s + Number(b.total || 0),0);
   const paymentMethods = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Customer Credit'];
