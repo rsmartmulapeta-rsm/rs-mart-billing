@@ -961,6 +961,14 @@ async function saveBill() {
   }
 
   const button = el('saveBillButton');
+  const paymentMethod = el('payment').value;
+  const customerId = Number(el('billCustomer').value);
+  if (paymentMethod === 'Customer Credit' &&
+      (!Number.isInteger(customerId) || customerId <= 0)) {
+    setMessage('paymentStatus', 'Select a customer before saving a credit bill.', true);
+    el('billCustomer').focus();
+    return;
+  }
   const total = getBillTotal();
   const items = cart.map(item => ({
     product_id: item.product_id,
@@ -976,9 +984,9 @@ async function saveBill() {
       p_subtotal: total,
       p_discount: 0,
       p_total: total,
-      p_payment_method: el('payment').value,
+      p_payment_method: paymentMethod,
       p_items: items,
-      p_customer_id: el('payment').value === 'Customer Credit' ? Number(el('billCustomer').value) || null : null
+      p_customer_id: paymentMethod === 'Customer Credit' ? customerId : null
     });
 
     if (error) throw error;
