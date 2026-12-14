@@ -427,7 +427,7 @@ async function verifyRsMartRecoveryOtp(event) {
   const token = document.getElementById('recoveryOtp').value.trim();
   const button = document.getElementById('verifyRecoveryOtpButton');
   const message = document.getElementById('passwordResetMessage');
-  if (email !== RS_MART_ADMIN_EMAIL || !/^d{6}$/.test(token)) {
+  if (email !== RS_MART_ADMIN_EMAIL || !/^\d{6}$/.test(token)) {
     message.className = 'error';
     message.textContent = 'Enter the authorized Gmail address and valid 6-digit OTP.';
     return;
