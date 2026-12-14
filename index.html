@@ -78,7 +78,8 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <button id="verifyOtpButton" type="submit" style="width:100%;margin-top:10px">Verify OTP & Login</button>
     <button id="resendOtpButton" type="button" style="width:100%;margin-top:8px;background:#1769aa">Resend OTP</button>
   </form>
-  <p id="loginMessage" class="error" role="status"></p>
+  <p id="loginMessage" class="status" role="status" aria-live="polite"></p>
+  <a id="openGmailButton" href="https://mail.google.com/" target="_blank" rel="noopener noreferrer" style="display:none;width:100%;margin-top:10px;padding:12px;border-radius:7px;background:#1769aa;color:#fff;text-align:center;text-decoration:none;font-weight:bold">Open Gmail – Check OTP</a>
 </section>
 
 <section id="passwordResetScreen" class="card" style="display:none;max-width:420px;margin:12vh auto;padding:24px">
@@ -330,9 +331,12 @@ async function sendRsMartOtp(event) {
     });
     if (error) throw error;
     document.getElementById('otpVerifyForm').style.display = 'block';
+    document.getElementById('openGmailButton').style.display = 'block';
+    message.className = 'status';
+    message.textContent = 'OTP sent to your Gmail. Tap “Open Gmail – Check OTP”, then enter the 6-digit code below. Also check Spam.';
     document.getElementById('loginOtp').focus();
-    message.textContent = 'OTP sent. Check Gmail Inbox and Spam. Enter the 6-digit code here.';
   } catch (error) {
+    message.className = 'error';
     message.textContent = 'Could not send OTP: ' + error.message;
   } finally {
     button.disabled = false;
