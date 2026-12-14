@@ -2025,7 +2025,7 @@ async function showDailyReport() {
     ${paymentMethods.map(method =>
       '<p>' + escapeHTML(method === 'UPI' ? 'PhonePe / UPI' : method) + ' Net Sales: ₹' +
       paymentTotals[method].toFixed(2) + '</p>'
-    ).join('')};
+    ).join('')}`;
   document.getElementById('downloadDailyReportCsv').onclick = () => {
     const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
     const csvRows = [
