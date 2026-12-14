@@ -1199,7 +1199,9 @@ async function showSalesHistory() {
     card.style.cssText = 'border:1px solid #ccc;padding:12px;margin:10px 0;border-radius:8px';
     card.innerHTML = '<b>' + escapeHTML(bill.bill_number || ('Bill #' + bill.id)) + '</b><br>Date: ' +
       escapeHTML(formatIndiaDateTime(bill.created_at)) + '<br>Payment: ' +
-      escapeHTML(bill.payment_method || '-') + '<br>Total: ₹' + Number(bill.total || 0).toFixed(2) +
+      escapeHTML(bill.payment_method || '-') + '<br>Subtotal: ₹' + Number(bill.subtotal || bill.total || 0).toFixed(2) +
+      '<br>Discount: ₹' + Number(bill.discount || 0).toFixed(2) +
+      '<br>Net Total: ₹' + Number(bill.total || 0).toFixed(2) +
       '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
       '<button type="button" class="detailsBtn">View Details</button>' +
       '<button type="button" class="reprintBtn" style="background:#16833b;color:white">Reprint Bill</button></div>' +
@@ -1235,7 +1237,9 @@ function reprintHistoryBill(bill, items, names) {
     (items || []).map(i => '<tr><td>' + escapeHTML(names[i.product_id] || 'Product') + '</td><td>' +
       Number(i.quantity || 0) + '</td><td>' + Number(i.selling_price || 0).toFixed(2) +
       '</td><td>' + Number(i.total || 0).toFixed(2) + '</td></tr>').join('') +
-    '</table><hr><h3 style="text-align:right">TOTAL: ₹' + Number(bill.total || 0).toFixed(2) + '</h3>';
+    '</table><hr><div style="text-align:right">Subtotal: ₹' + Number(bill.subtotal || bill.total || 0).toFixed(2) +
+    '<br>Discount: ₹' + Number(bill.discount || 0).toFixed(2) +
+    '<h3>NET TOTAL: ₹' + Number(bill.total || 0).toFixed(2) + '</h3></div>';
   let style = document.getElementById('historyReprintStyle');
   if (!style) {
     style = document.createElement('style');
