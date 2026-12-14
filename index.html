@@ -247,8 +247,10 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 
   <section class="card no-print" id="productBillingSection">
     <h2>Product Billing</h2>
-    <input id="product" list="productOptions" placeholder="Type/select product name">
+    <input id="billingBarcode" type="text" inputmode="numeric" autocomplete="off" placeholder="Scan barcode here">
+    <input id="product" list="productOptions" placeholder="Or type/select product name">
     <datalist id="productOptions"></datalist>
+    <p class="small">Scan barcode in the first box, or select a product by name.</p>
     <input id="price" type="number" min="0.01" step="0.01" placeholder="Selling Price">
     <input id="qty" type="number" min="0.01" step="0.01" value="1" placeholder="Quantity">
     <button type="button" onclick="addItem()">Add Product</button>
@@ -1360,9 +1362,44 @@ async function initRsMartApp() {
   loadExpenseHistory();
 }
 
-// Barcode scanners behave like keyboards. Some scanners append Enter;
-// others only type the code. Support both without adding partial codes.
+// Barcode scanners behave like keyboards. Give scanning its own focused field.
 let barcodeScanTimer = null;
+function processBillingBarcode(input) {
+  const scanned = input.value.trim();
+  if (!scanned) return false;
+  const match = allProducts.find(p =>
+    p.barcode && String(p.barcode).trim() === scanned
+  );
+  if (!match) {
+    setMessage('message', 'Barcode not found: ' + scanned + '. Check Product Management barcode.', true);
+    return false;
+  }
+  // Use the matched product's saved selling price and add it to the bill.
+  el('product').value = match.name;
+  el('price').value = Number(match.selling_price).toFixed(2);
+  const before = cart.length;
+  addItem();
+  const added = cart.length > before || cart.some(item => String(item.product_id) === String(match.id));
+  if (added) {
+    input.value = '';
+    setMessage('message', 'Scanned: ' + match.name + ' added to bill.', false);
+  }
+  return added;
+}
+el('billingBarcode').addEventListener('keydown', function(event) {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
+    processBillingBarcode(this);
+  }
+});
+el('billingBarcode').addEventListener('input', function() {
+  if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
+  const input = this;
+  // Also support scanners that do not send Enter after the barcode.
+  barcodeScanTimer = setTimeout(() => processBillingBarcode(input), 500);
+});
+// Retain barcode support when a scanner is used in the product-name box.
 function addScannedBarcodeIfMatched(input) {
   const scanned = input.value.trim();
   if (!scanned) return false;
@@ -1370,7 +1407,6 @@ function addScannedBarcodeIfMatched(input) {
     p.barcode && String(p.barcode).trim() === scanned
   );
   if (!match) return false;
-  // Always use the matched product's price, never a stale manual price.
   el('price').value = Number(match.selling_price).toFixed(2);
   addItem();
   return true;
@@ -1382,8 +1418,7 @@ el('product').addEventListener('keydown', function(event) {
 el('product').addEventListener('input', function() {
   if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
   const input = this;
-  // If the scanner has no Enter suffix, wait briefly for all digits to arrive.
-  barcodeScanTimer = setTimeout(() => addScannedBarcodeIfMatched(input), 250);
+  barcodeScanTimer = setTimeout(() => addScannedBarcodeIfMatched(input), 500);
 });
 </script><script>
 async function showSalesHistory() {
