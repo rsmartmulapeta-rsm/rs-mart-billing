@@ -1233,7 +1233,7 @@ async function showDailyReport() {
 
   const bills = data || [];
   const { data: returns, error: returnsError } = await db.from('sales_returns')
-    .select('total').gte('created_at', start.toISOString()).lt('created_at', end.toISOString());
+    .select('sale_id,total').gte('created_at', start.toISOString()).lt('created_at', end.toISOString());
   if (returnsError) {
     box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(returnsError.message) + '</p>';
     return;
@@ -1250,10 +1250,16 @@ async function showDailyReport() {
   const returnTotal = (returns || []).reduce((sum, item) => sum + Number(item.total || 0), 0);
   const total = grossSales - returnTotal;
   const paymentMethods = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Customer Credit'];
+  const salePaymentMethod = Object.fromEntries(bills.map(bill => [String(bill.id), bill.payment_method]));
+  const returnedByMethod = Object.fromEntries(paymentMethods.map(method => [
+    method,
+    (returns || []).filter(item => salePaymentMethod[String(item.sale_id)] === method)
+      .reduce((sum, item) => sum + Number(item.total || 0), 0)
+  ]));
   const paymentTotals = Object.fromEntries(paymentMethods.map(method => [
     method,
     bills.filter(b => b.payment_method === method)
-      .reduce((sum, bill) => sum + Number(bill.total || 0), 0)
+      .reduce((sum, bill) => sum + Number(bill.total || 0), 0) - returnedByMethod[method]
   ]));
 
   box.innerHTML = `
