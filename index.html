@@ -114,6 +114,8 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <button type="button" id="refreshButton" onclick="loadProducts()">Refresh Products</button>
     <button type="button" id="stockFilterButton" onclick="toggleStockFilter()" style="background:#555">Show Low / Out of Stock</button>
     <button type="button" id="stockCsvButton" onclick="downloadStockReorderList()" style="background:#287a48">Download Reorder List (CSV)</button>
+    <input id="productListSearch" type="search" placeholder="Search product name, barcode or category" oninput="searchProductRows()" aria-label="Search products">
+    <p id="productSearchCount" class="small" aria-live="polite"></p>
     <p id="listMessage" class="small"></p>
     <p id="stockAlert" class="small" role="status"></p>
     <table>
@@ -542,6 +544,20 @@ function toggleStockFilter() {
   showOnlyStockAlerts = !showOnlyStockAlerts;
   el('stockFilterButton').textContent = showOnlyStockAlerts ? 'Show All Products' : 'Show Low / Out of Stock';
   loadProducts();
+}
+
+function searchProductRows() {
+  const query = el('productListSearch').value.trim().toLowerCase();
+  const rows = Array.from(el('productList').rows);
+  let shown = 0;
+  rows.forEach(row => {
+    const matches = !query || row.textContent.toLowerCase().includes(query);
+    row.hidden = !matches;
+    if (matches) shown++;
+  });
+  el('productSearchCount').textContent = query
+    ? shown + ' matching product(s) shown.'
+    : rows.length + ' product(s) shown.';
 }
 
 function downloadStockReorderList() {
