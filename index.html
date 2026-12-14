@@ -375,7 +375,7 @@ async function verifyRsMartOtp(event) {
   const email = document.getElementById('loginEmail').value.trim().toLowerCase();
   const token = document.getElementById('loginOtp').value.trim();
   const message = document.getElementById('loginMessage');
-  if (email !== RS_MART_ADMIN_EMAIL || !/^\d{6}$/.test(token)) {
+  if (email !== RS_MART_ADMIN_EMAIL || !/^\d{6,8}$/.test(token)) {
     message.textContent = 'Enter the authorized Gmail address and a 6- or 8-digit OTP.';
     return;
   }
@@ -428,7 +428,7 @@ async function verifyRsMartRecoveryOtp(event) {
   const token = document.getElementById('recoveryOtp').value.trim();
   const button = document.getElementById('verifyRecoveryOtpButton');
   const message = document.getElementById('passwordResetMessage');
-  if (email !== RS_MART_ADMIN_EMAIL || !/^\d{6}$/.test(token)) {
+  if (email !== RS_MART_ADMIN_EMAIL || !/^\d{6,8}$/.test(token)) {
     message.className = 'error';
     message.textContent = 'Enter the authorized Gmail address and a valid 6- or 8-digit OTP.';
     return;
