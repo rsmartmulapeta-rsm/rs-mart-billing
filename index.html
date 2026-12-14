@@ -244,6 +244,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <label for="profitEndDate">To Date</label>
     <input id="profitEndDate" type="date">
     <button type="button" onclick="loadProfitLossReport()">View Profit & Loss</button>
+    <button type="button" id="exportProfitLossCsv" style="margin:8px 0" disabled>Download Profit & Loss (CSV)</button>
     <div id="profitLossResult" class="small">Select dates to view the report.</div>
   </section>
 
@@ -1490,6 +1491,35 @@ async function loadProfitLossReport() {
       p_end: end
     });
     if (expenseBreakdownError) throw expenseBreakdownError;
+    const exportButton = el('exportProfitLossCsv');
+    exportButton.disabled = false;
+    exportButton.onclick = () => {
+      const cell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const csvRows = [
+        ['RS MART - Profit & Loss Report'],
+        ['From Date', start],
+        ['To Date', end],
+        ['Net Sales (after returns)', Number(r.total_sales || 0).toFixed(2)],
+        ['Net Cost of Goods Sold (after returned stock)', Number(r.cost_of_goods || 0).toFixed(2)],
+        ['Gross Profit (cost-tracked items)', Number(r.tracked_gross_profit || 0).toFixed(2)],
+        ['Recorded Expenses', Number(r.total_expenses || 0).toFixed(2)],
+        ['Tracked Profit after Expenses', Number(r.tracked_profit_after_expenses || 0).toFixed(2)],
+        ['Uncosted Sale Item Rows', uncosted],
+        [],
+        ['Expense Category', 'Total'],
+        ...(expenseBreakdown || []).map(e => [e.category || '', Number(e.total_amount || 0).toFixed(2)])
+      ];
+      const csv = '\uFEFF' + csvRows.map(row => row.map(cell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Profit-Loss-' + start + '-to-' + end + '.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    };
     const money = n => '₹' + Number(n || 0).toFixed(2);
     const uncosted = Number(r.uncosted_sale_items || 0);
     const expenseRows = (expenseBreakdown || []).length
