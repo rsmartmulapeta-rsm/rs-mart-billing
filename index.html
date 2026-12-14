@@ -912,8 +912,8 @@ async function loadProfitLossReport() {
     const money = n => '₹' + Number(n || 0).toFixed(2);
     const uncosted = Number(r.uncosted_sale_items || 0);
     el('profitLossResult').innerHTML =
-      '<p>Total Sales: <strong>' + money(r.total_sales) + '</strong></p>' +
-      '<p>Cost of Goods Sold (known cost): ' + money(r.cost_of_goods) + '</p>' +
+      '<p>Net Sales (after returns): <strong>' + money(r.total_sales) + '</strong></p>' +
+      '<p>Net Cost of Goods Sold (after returned stock): ' + money(r.cost_of_goods) + '</p>' +
       '<p>Gross Profit (cost-tracked items): <strong>' + money(r.tracked_gross_profit) + '</strong></p>' +
       '<p>Recorded Expenses: ' + money(r.total_expenses) + '</p>' +
       '<p>Tracked Profit after Expenses: <strong>' + money(r.tracked_profit_after_expenses) + '</strong></p>' +
