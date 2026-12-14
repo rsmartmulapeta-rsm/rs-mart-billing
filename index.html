@@ -261,6 +261,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <h3>Customer Ledger / Statement</h3>
     <select id="ledgerCustomer"><option value="">Select customer</option></select>
     <button type="button" onclick="loadCustomerLedger()">View Ledger</button>
+    <button type="button" id="exportCustomerLedgerCsv" style="margin:8px 0">Download Customer Ledger (CSV)</button>
     <div id="customerLedger" class="small">Select a customer to view credit bills and payments.</div>
   </section>
 
@@ -1523,6 +1524,36 @@ async function loadCustomerLedger() {
     });
     if (error) throw error;
     const rows = data || [];
+    const exportButton = el('exportCustomerLedgerCsv');
+    exportButton.disabled = !rows.length;
+    exportButton.onclick = () => {
+      if (!rows.length) return;
+      const selectedCustomer = el('ledgerCustomer').selectedOptions[0];
+      const customerName = selectedCustomer ? selectedCustomer.textContent : 'Customer';
+      const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const csvRows = [
+        ['Customer', customerName],
+        [],
+        ['Date', 'Details', 'Debit', 'Payment', 'Balance'],
+        ...rows.map(r => [
+          r.created_at || '',
+          r.bill_number ? 'Bill ' + r.bill_number : (r.note || (r.entry_type === 'credit' ? 'Payment received' : 'Credit sale')),
+          r.entry_type === 'debit' ? Number(r.amount) : 0,
+          r.entry_type === 'credit' ? Number(r.amount) : 0,
+          Number(r.running_balance)
+        ])
+      ];
+      const csv = '\uFEFF' + csvRows.map(row => row.map(csvCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Customer-Ledger.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    };
     if (!rows.length) {
       el('customerLedger').textContent = 'No credit bills or payments recorded for this customer.';
       return;
