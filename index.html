@@ -297,14 +297,16 @@ async function handleRsMartLogin(event) {
   }
   button.disabled = true;
   message.textContent = 'Signing in...';
-  const { data, error } = await db.auth.signInWithPassword({ email, password });
-  button.disabled = false;
-  if (error) {
+  try {
+    const { data, error } = await db.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    document.getElementById('loginPassword').value = '';
+    startAuthenticatedApp(data.user);
+  } catch (error) {
     message.textContent = 'Login failed: ' + error.message;
-    return;
+  } finally {
+    button.disabled = false;
   }
-  document.getElementById('loginPassword').value = '';
-  startAuthenticatedApp(data.user);
 }
 
 async function rsMartLogout() {
