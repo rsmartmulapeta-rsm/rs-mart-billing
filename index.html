@@ -56,7 +56,9 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
  #receiptPrintHeader h2{margin:0 0 4px;font-size:18px}
  #billDetailsSection table{width:100%;border-collapse:collapse;font-size:10px}
  #billDetailsSection th,#billDetailsSection td{padding:4px 2px;border-bottom:1px dashed #777;text-align:left}
- #billDetailsSection .total{text-align:right;font-weight:bold;font-size:15px;border-top:1px solid #000;padding-top:8px}
+ #billDetailsSection .bill-summary{text-align:right;font-size:11px}
+  #billDetailsSection .bill-summary p{margin:4px 0}
+  #billDetailsSection .bill-summary .total{font-weight:bold;font-size:15px;border-top:1px solid #000;padding-top:8px}
 }
 </style>
 </head>
@@ -233,7 +235,13 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
       <thead><tr><th>Product</th><th>Qty</th><th>Price</th><th>Total</th><th class="no-print">Remove</th></tr></thead>
       <tbody id="items"></tbody>
     </table>
-    <p class="total">Total: ₹<span id="total">0.00</span></p>
+    <div class="bill-summary">
+      <p>Subtotal: ₹<span id="subtotal">0.00</span></p>
+      <label class="no-print" for="billDiscount">Discount (₹)</label>
+      <input class="no-print" id="billDiscount" type="number" min="0" step="0.01" value="0" placeholder="Discount amount" oninput="render()">
+      <p id="receiptDiscountRow">Discount: ₹<span id="discountDisplay">0.00</span></p>
+      <p class="total">Net Total: ₹<span id="total">0.00</span></p>
+    </div>
   </section>
 
   <section class="card no-print" id="paymentSection">
@@ -848,6 +856,7 @@ function addItem() {
     return;
   }
   if (!Number.isFinite(price) || price <= 0 ||
+      Math.abs(price * 100 - Math.round(price * 100)) > 1e-7 ||
       !Number.isInteger(qty) || qty <= 0) {
     setMessage('message', 'Enter a valid price and whole-number quantity.', true);
     return;
@@ -883,11 +892,28 @@ function addItem() {
   setMessage('message', 'Product added to bill.', false);
 }
 
+function getBillSubtotal() {
+  const cents = cart.reduce((sum, item) =>
+    sum + Math.round(item.price * 100) * item.qty, 0);
+  return cents / 100;
+}
+
+function getBillDiscount() {
+  const raw = el('billDiscount').value;
+  if (raw.trim() === '') return NaN;
+  const discount = Number(raw);
+  if (!Number.isFinite(discount) || discount < 0 ||
+      Math.abs(discount * 100 - Math.round(discount * 100)) > 1e-7) return NaN;
+  return Math.round(discount * 100) / 100;
+}
+
+function getBillTotal() {
+  return Math.round((getBillSubtotal() - getBillDiscount()) * 100) / 100;
+}
+
 function render() {
-  let total = 0;
   el('items').innerHTML = cart.map((item, index) => {
-    const amount = item.price * item.qty;
-    total += amount;
+    const amount = Math.round(item.price * 100) * item.qty / 100;
     return '<tr>' +
       '<td>' + escapeHTML(item.name) + '</td>' +
       '<td>' + item.qty + '</td>' +
@@ -896,16 +922,17 @@ function render() {
       '<td class="no-print"><button class="remove" type="button" onclick="removeItem(' + index + ')">X</button></td>' +
       '</tr>';
   }).join('');
-  el('total').textContent = total.toFixed(2);
+  const subtotal = getBillSubtotal();
+  const discount = getBillDiscount();
+  el('subtotal').textContent = subtotal.toFixed(2);
+  el('discountDisplay').textContent = Number.isFinite(discount) ? discount.toFixed(2) : 'Invalid';
+  el('total').textContent = Number.isFinite(discount) && discount <= subtotal
+    ? (subtotal - discount).toFixed(2) : '—';
 }
 
 function removeItem(index) {
   cart.splice(index, 1);
   render();
-}
-
-function getBillTotal() {
-  return cart.reduce((sum, item) => sum + item.price * item.qty, 0);
 }
 
 function printBill() {
@@ -1057,7 +1084,14 @@ async function saveBill() {
     el('billCustomer').focus();
     return;
   }
-  const total = getBillTotal();
+  const subtotal = getBillSubtotal();
+  const discount = getBillDiscount();
+  if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
+    setMessage('paymentStatus', 'Enter a valid discount not greater than the bill subtotal.', true);
+    el('billDiscount').focus();
+    return;
+  }
+  const total = Math.round((subtotal - discount) * 100) / 100;
   const items = cart.map(item => ({
     product_id: item.product_id,
     quantity: item.qty,
@@ -1069,8 +1103,8 @@ async function saveBill() {
 
   try {
     const { data, error } = await db.rpc('create_sale', {
-      p_subtotal: total,
-      p_discount: 0,
+      p_subtotal: subtotal,
+      p_discount: discount,
       p_total: total,
       p_payment_method: paymentMethod,
       p_items: items,
@@ -1081,6 +1115,7 @@ async function saveBill() {
 
     setMessage('paymentStatus', 'Bill saved successfully. Sale ID: ' + data, false);
     cart = [];
+    el('billDiscount').value = '0';
     render();
     el('payment').value = 'Cash';
     await loadProducts();
@@ -1096,6 +1131,7 @@ function newBill() {
     return;
   }
   cart = [];
+  el('billDiscount').value = '0';
   render();
   el('payment').value = 'Cash';
   setMessage('paymentStatus', '', false);
