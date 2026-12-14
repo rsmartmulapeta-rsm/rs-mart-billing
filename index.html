@@ -1377,9 +1377,8 @@ function processBillingBarcode(input) {
   // Use the matched product's saved selling price and add it to the bill.
   el('product').value = match.name;
   el('price').value = Number(match.selling_price).toFixed(2);
-  const before = cart.length;
   addItem();
-  const added = cart.length > before || cart.some(item => String(item.product_id) === String(match.id));
+  const added = el('message').textContent === 'Product added to bill.';
   if (added) {
     input.value = '';
     setMessage('message', 'Scanned: ' + match.name + ' added to bill.', false);
