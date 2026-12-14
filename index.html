@@ -1222,7 +1222,7 @@ async function showDailyReport() {
 
   try {
     const {data,error} = await db.from('sales')
-    .select('total,payment_method,created_at')
+    .select('id,total,payment_method,created_at')
     .gte('created_at',start.toISOString())
     .lt('created_at',end.toISOString());
 
@@ -1250,10 +1250,22 @@ async function showDailyReport() {
   const returnTotal = (returns || []).reduce((sum, item) => sum + Number(item.total || 0), 0);
   const total = grossSales - returnTotal;
   const paymentMethods = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Customer Credit'];
-  const salePaymentMethod = Object.fromEntries(bills.map(bill => [String(bill.id), bill.payment_method]));
+  // A return today may belong to a bill from an earlier day, so fetch the
+  // original payment method for every returned sale, not only today's bills.
+  const returnedSaleIds = [...new Set((returns || []).map(item => item.sale_id).filter(Boolean))];
+  let returnedSaleMethods = {};
+  if (returnedSaleIds.length) {
+    const { data: returnedSales, error: returnedSalesError } = await db.from('sales')
+      .select('id,payment_method').in('id', returnedSaleIds);
+    if (returnedSalesError) {
+      box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(returnedSalesError.message) + '</p>';
+      return;
+    }
+    returnedSaleMethods = Object.fromEntries((returnedSales || []).map(sale => [String(sale.id), sale.payment_method]));
+  }
   const returnedByMethod = Object.fromEntries(paymentMethods.map(method => [
     method,
-    (returns || []).filter(item => salePaymentMethod[String(item.sale_id)] === method)
+    (returns || []).filter(item => returnedSaleMethods[String(item.sale_id)] === method)
       .reduce((sum, item) => sum + Number(item.total || 0), 0)
   ]));
   const paymentTotals = Object.fromEntries(paymentMethods.map(method => [
