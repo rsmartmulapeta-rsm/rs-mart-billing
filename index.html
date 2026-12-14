@@ -302,6 +302,23 @@ const SUPABASE_KEY = 'sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD';
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const RS_MART_ADMIN_EMAIL = 'rsmart.mulapeta@gmail.com';
 let appStarted = false;
+let crossDeviceSyncTimer = null;
+
+function startCrossDeviceSync() {
+  if (crossDeviceSyncTimer) return;
+  const refreshSharedData = () => {
+    if (!document.body.classList.contains('authenticated') || document.hidden) return;
+    loadProducts();
+    loadPurchaseHistory();
+    loadExpenseHistory();
+    loadReturnableItems();
+    loadCustomers();
+  };
+  // Each device uses the same Supabase database; refresh shared records periodically.
+  crossDeviceSyncTimer = window.setInterval(refreshSharedData, 15000);
+  window.addEventListener('focus', refreshSharedData);
+  document.addEventListener('visibilitychange', refreshSharedData);
+}
 
 function showLogin(message) {
   document.body.classList.remove('authenticated');
@@ -1360,6 +1377,7 @@ async function initRsMartApp() {
   loadReturnableItems();
   loadPurchaseHistory();
   loadExpenseHistory();
+  startCrossDeviceSync();
 }
 
 // Barcode scanners behave like keyboards. Give scanning its own focused field.
