@@ -207,6 +207,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <button type="button" id="recordPurchaseButton" onclick="recordPurchase()">Save Purchase & Add Stock</button>
     <p id="purchaseMessage"></p>
     <h3>Recent Purchases</h3>
+    <button type="button" id="exportPurchaseHistoryCsv" style="margin:8px 0">Download Purchase History (CSV)</button>
     <div id="purchaseHistory" class="small">Purchase history loads here.</div>
   </section>
 
@@ -777,12 +778,36 @@ async function loadPurchaseHistory() {
   try {
     const { data, error } = await db.rpc('get_recent_purchases', { p_limit: 10 });
     if (error) throw error;
-    el('purchaseHistory').innerHTML = !data || !data.length ? 'No purchases recorded yet.' :
+    const purchases = data || [];
+    el('purchaseHistory').innerHTML = !purchases.length ? 'No purchases recorded yet.' :
       '<table><thead><tr><th>Date</th><th>Product</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead><tbody>' +
-      data.map(p => '<tr><td>' + formatIndiaDateTime(p.created_at) + '</td><td>' +
+      purchases.map(p => '<tr><td>' + formatIndiaDateTime(p.created_at) + '</td><td>' +
         escapeHTML(p.product_name || '') + '</td><td>' + Number(p.quantity) +
         '</td><td>₹' + Number(p.purchase_price).toFixed(2) + '</td><td>₹' +
         Number(p.total).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
+    const exportButton = el('exportPurchaseHistoryCsv');
+    if (exportButton) exportButton.onclick = () => {
+      if (!purchases.length) {
+        setMessage('purchaseMessage', 'No purchase records available to export.', true);
+        return;
+      }
+      const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const csvRows = [
+        ['Date', 'Product Name', 'Quantity', 'Purchase Rate', 'Total'],
+        ...purchases.map(p => [p.created_at || '', p.product_name || '', p.quantity, p.purchase_price, p.total])
+      ];
+      const csv = '\uFEFF' + csvRows.map(row => row.map(csvCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Purchase-History.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setMessage('purchaseMessage', 'Purchase history CSV downloaded.', false);
+    };
   } catch (error) {
     el('purchaseHistory').textContent = 'Could not load purchase history: ' + error.message;
   }
