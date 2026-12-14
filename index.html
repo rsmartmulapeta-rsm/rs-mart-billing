@@ -1382,6 +1382,8 @@ function processBillingBarcode(input) {
   if (added) {
     input.value = '';
     setMessage('message', 'Scanned: ' + match.name + ' added to bill.', false);
+    // Keep the scanner field active for the next product.
+    input.focus({ preventScroll: true });
   }
   return added;
 }
