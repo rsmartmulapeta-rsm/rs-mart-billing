@@ -1360,21 +1360,30 @@ async function initRsMartApp() {
   loadExpenseHistory();
 }
 
-// Barcode scanners act like a keyboard: scan the barcode and press Enter.
-// Match the scanned code, fill the selling price, and add the item.
-el('product').addEventListener('keydown', function(event) {
-  if (event.key !== 'Enter') return;
-  const scanned = this.value.trim();
+// Barcode scanners behave like keyboards. Some scanners append Enter;
+// others only type the code. Support both without adding partial codes.
+let barcodeScanTimer = null;
+function addScannedBarcodeIfMatched(input) {
+  const scanned = input.value.trim();
+  if (!scanned) return false;
   const match = allProducts.find(p =>
     p.barcode && String(p.barcode).trim() === scanned
   );
-  if (match) {
-    // A scanner must always load this product's own price, not a stale
-    // manually entered price left from the previous item.
-    el('price').value = Number(match.selling_price).toFixed(2);
-    event.preventDefault();
-    addItem();
-  }
+  if (!match) return false;
+  // Always use the matched product's price, never a stale manual price.
+  el('price').value = Number(match.selling_price).toFixed(2);
+  addItem();
+  return true;
+}
+el('product').addEventListener('keydown', function(event) {
+  if (event.key !== 'Enter') return;
+  if (addScannedBarcodeIfMatched(this)) event.preventDefault();
+});
+el('product').addEventListener('input', function() {
+  if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
+  const input = this;
+  // If the scanner has no Enter suffix, wait briefly for all digits to arrive.
+  barcodeScanTimer = setTimeout(() => addScannedBarcodeIfMatched(input), 250);
 });
 </script><script>
 async function showSalesHistory() {
