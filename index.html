@@ -616,16 +616,27 @@ async function deleteProduct(productId) {
 async function downloadRsMartBackup() {
   const button=el('backupButton');
   const status=el('backupMessage');
-  const tables=['products','sales','sale_items'];
+  const tables=['categories','products','sales','sale_items','expenses','purchases',
+    'customers','customer_ledger','stock_adjustments','sales_returns'];
   button.disabled=true;
   status.className='small';
-  status.textContent='Collecting RS MART data...';
+  status.textContent='Collecting complete RS MART backup...';
   try {
-    const backup={app:'RS MART Billing',format_version:1,created_at:new Date().toISOString(),tables:{}};
+    const backup={app:'RS MART Billing',format_version:2,created_at:new Date().toISOString(),tables:{}};
+    const counts={};
     for(const table of tables) {
-      const {data,error}=await db.from(table).select('*');
-      if(error) throw new Error(table+': '+error.message);
-      backup.tables[table]=data||[];
+      const rows=[];
+      const pageSize=1000;
+      for(let offset=0;;offset+=pageSize) {
+        const {data,error}=await db.from(table).select('*').order('id').range(offset,offset+pageSize-1);
+        if(error) throw new Error(table+': '+error.message);
+        const page=data||[];
+        rows.push(...page);
+        if(page.length<pageSize) break;
+      }
+      backup.tables[table]=rows;
+      counts[table]=rows.length;
+      status.textContent='Backup progress: '+table+' ('+rows.length+' records)';
     }
     const json=JSON.stringify(backup,null,2);
     const blob=new Blob([json],{type:'application/json;charset=utf-8'});
@@ -633,15 +644,16 @@ async function downloadRsMartBackup() {
     const link=document.createElement('a');
     const stamp=new Date().toISOString().replace(/[:.]/g,'-');
     link.href=url;
-    link.download='RS-MART-Backup-'+stamp+'.json';
+    link.download='RS-MART-Full-Backup-'+stamp+'.json';
     document.body.appendChild(link);
     link.click();
     link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),1500);
-    status.textContent='Core backup downloaded: products, sales and bill items. Other records need secure-login setup before export.';
+    const total=Object.values(counts).reduce((sum,count)=>sum+count,0);
+    status.textContent='Full backup downloaded: '+total+' records across '+tables.length+' tables.';
   } catch(error) {
     status.className='error';
-    status.textContent='Backup failed: '+error.message+'. Check database access and try again.';
+    status.textContent='Backup failed: '+error.message+'. No complete backup was downloaded.';
   } finally {
     button.disabled=false;
   }
