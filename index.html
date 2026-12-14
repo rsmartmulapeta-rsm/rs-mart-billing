@@ -275,13 +275,21 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 
   <section class="card no-print" id="paymentSection">
     <h2>Payment</h2>
-    <select id="payment">
+    <select id="payment" onchange="updateSplitPaymentFields()">
       <option value="Cash">Cash</option>
+      <option value="Cash + PhonePe">Cash + PhonePe</option>
       <option value="UPI">UPI</option>
       <option value="Credit Card">Credit Card</option>
       <option value="Debit Card">Debit Card</option>
       <option value="Customer Credit">Customer Credit</option>
     </select>
+    <div id="splitPaymentFields" style="display:none;margin:10px 0;padding:12px;background:#fff7ed;border-radius:8px">
+      <label for="cashPaymentAmount">Cash Amount (₹)</label>
+      <input id="cashPaymentAmount" type="number" min="0" step="0.01" placeholder="Cash received">
+      <label for="upiPaymentAmount">PhonePe / UPI Amount (₹)</label>
+      <input id="upiPaymentAmount" type="number" min="0" step="0.01" placeholder="PhonePe received">
+      <p class="small">Cash + PhonePe amounts must equal the bill total.</p>
+    </div>
     <select id="billCustomer"><option value="">Select customer for credit bill</option></select>
     <div class="actions no-print">
       <button type="button" onclick="printBill()">Print Bill</button>
@@ -1157,6 +1165,11 @@ function removeItem(index) {
   render();
 }
 
+function updateSplitPaymentFields() {
+  const split = el('payment').value === 'Cash + PhonePe';
+  el('splitPaymentFields').style.display = split ? 'block' : 'none';
+  el('billCustomer').style.display = el('payment').value === 'Customer Credit' ? 'block' : 'none';
+}
 function printBill() {
   if (!cart.length) {
     alert('Add products first.');
@@ -1172,7 +1185,11 @@ function printBill() {
   el('receiptPrintDate').textContent = 'Date: ' + new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short'
   }).format(new Date());
-  el('receiptPrintPayment').textContent = 'Payment: ' + el('payment').value;
+  const method = el('payment').value;
+  const cash = Number(el('cashPaymentAmount').value || 0);
+  const upi = Number(el('upiPaymentAmount').value || 0);
+  el('receiptPrintPayment').textContent = 'Payment: ' + method +
+    (method === 'Cash + PhonePe' ? ' (Cash ₹' + cash.toFixed(2) + ' + PhonePe ₹' + upi.toFixed(2) + ')' : '');
   window.print();
 }
 
@@ -1309,6 +1326,10 @@ async function saveBill() {
   const button = el('saveBillButton');
   const paymentMethod = el('payment').value;
   const customerId = Number(el('billCustomer').value);
+  const cashAmount = paymentMethod === 'Cash + PhonePe' ? Number(el('cashPaymentAmount').value || 0) :
+    paymentMethod === 'Cash' ? getBillTotal() : 0;
+  const upiAmount = paymentMethod === 'Cash + PhonePe' ? Number(el('upiPaymentAmount').value || 0) :
+    paymentMethod === 'UPI' ? getBillTotal() : 0;
   if (paymentMethod === 'Customer Credit' &&
       (!Number.isInteger(customerId) || customerId <= 0)) {
     setMessage('paymentStatus', 'Select a customer before saving a credit bill.', true);
@@ -1323,6 +1344,14 @@ async function saveBill() {
     return;
   }
   const total = Math.round((subtotal - discount) * 100) / 100;
+  if (paymentMethod === 'Cash + PhonePe' &&
+      (!Number.isFinite(cashAmount) || !Number.isFinite(upiAmount) ||
+       cashAmount < 0 || upiAmount < 0 ||
+       Math.abs(cashAmount + upiAmount - total) > 0.01 ||
+       (cashAmount === 0 && upiAmount === 0))) {
+    setMessage('paymentStatus', 'Cash + PhonePe amounts must add up to ₹' + total.toFixed(2), true);
+    return;
+  }
   const items = cart.map(item => ({
     product_id: item.product_id,
     quantity: item.qty,
@@ -1339,7 +1368,9 @@ async function saveBill() {
       p_total: total,
       p_payment_method: paymentMethod,
       p_items: items,
-      p_customer_id: paymentMethod === 'Customer Credit' ? customerId : null
+      p_customer_id: paymentMethod === 'Customer Credit' ? customerId : null,
+      p_cash_amount: cashAmount,
+      p_upi_amount: upiAmount
     });
 
     if (error) throw error;
@@ -1349,6 +1380,9 @@ async function saveBill() {
     el('billDiscount').value = '0';
     render();
     el('payment').value = 'Cash';
+    el('cashPaymentAmount').value = '';
+    el('upiPaymentAmount').value = '';
+    updateSplitPaymentFields();
     await loadProducts();
   } catch (error) {
     setMessage('paymentStatus', 'Bill save failed: ' + error.message, true);
@@ -1365,6 +1399,9 @@ function newBill() {
   el('billDiscount').value = '0';
   render();
   el('payment').value = 'Cash';
+  el('cashPaymentAmount').value = '';
+  el('upiPaymentAmount').value = '';
+  updateSplitPaymentFields();
   setMessage('paymentStatus', '', false);
   setMessage('message', '', false);
 }
@@ -1565,7 +1602,7 @@ async function showDailyReport() {
 
   try {
     const {data,error} = await db.from('sales')
-    .select('id,total,payment_method,created_at')
+    .select('id,total,payment_method,cash_amount,upi_amount,created_at')
     .gte('created_at',start.toISOString())
     .lt('created_at',end.toISOString());
 
@@ -1593,29 +1630,45 @@ async function showDailyReport() {
   const returnTotal = (returns || []).reduce((sum, item) => sum + Number(item.total || 0), 0);
   const total = grossSales - returnTotal;
   const paymentMethods = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Customer Credit'];
-  // A return today may belong to a bill from an earlier day, so fetch the
-  // original payment method for every returned sale, not only today's bills.
   const returnedSaleIds = [...new Set((returns || []).map(item => item.sale_id).filter(Boolean))];
-  let returnedSaleMethods = {};
+  let returnedSalesById = {};
   if (returnedSaleIds.length) {
     const { data: returnedSales, error: returnedSalesError } = await db.from('sales')
-      .select('id,payment_method').in('id', returnedSaleIds);
+      .select('id,total,payment_method,cash_amount,upi_amount').in('id', returnedSaleIds);
     if (returnedSalesError) {
       box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(returnedSalesError.message) + '</p>';
       return;
     }
-    returnedSaleMethods = Object.fromEntries((returnedSales || []).map(sale => [String(sale.id), sale.payment_method]));
+    returnedSalesById = Object.fromEntries((returnedSales || []).map(sale => [String(sale.id), sale]));
   }
-  const returnedByMethod = Object.fromEntries(paymentMethods.map(method => [
-    method,
-    (returns || []).filter(item => returnedSaleMethods[String(item.sale_id)] === method)
-      .reduce((sum, item) => sum + Number(item.total || 0), 0)
-  ]));
-  const paymentTotals = Object.fromEntries(paymentMethods.map(method => [
-    method,
-    bills.filter(b => b.payment_method === method)
-      .reduce((sum, bill) => sum + Number(bill.total || 0), 0) - returnedByMethod[method]
-  ]));
+  const returnedByMethod = Object.fromEntries(paymentMethods.map(method => [method, 0]));
+  let returnedCash = 0, returnedUpi = 0;
+  (returns || []).forEach(item => {
+    const sale = returnedSalesById[String(item.sale_id)];
+    if (!sale) return;
+    const returned = Number(item.total || 0);
+    if (sale.payment_method === 'Cash + PhonePe') {
+      const originalTotal = Number(sale.total || 0);
+      const cashPart = Number(sale.cash_amount || 0);
+      const upiPart = Number(sale.upi_amount || 0);
+      if (originalTotal > 0) {
+        returnedCash += returned * cashPart / originalTotal;
+        returnedUpi += returned * upiPart / originalTotal;
+      }
+    } else if (sale.payment_method === 'Cash') returnedCash += returned;
+    else if (sale.payment_method === 'UPI') returnedUpi += returned;
+    else if (Object.prototype.hasOwnProperty.call(returnedByMethod, sale.payment_method))
+      returnedByMethod[sale.payment_method] += returned;
+  });
+  const paymentTotals = {
+    Cash: bills.reduce((sum,b) => sum + (b.payment_method === 'Cash + PhonePe'
+      ? Number(b.cash_amount || 0) : b.payment_method === 'Cash' ? Number(b.cash_amount || b.total || 0) : 0), 0) - returnedCash,
+    UPI: bills.reduce((sum,b) => sum + (b.payment_method === 'Cash + PhonePe'
+      ? Number(b.upi_amount || 0) : b.payment_method === 'UPI' ? Number(b.upi_amount || b.total || 0) : 0), 0) - returnedUpi,
+    'Credit Card': bills.filter(b => b.payment_method === 'Credit Card').reduce((sum,b) => sum + Number(b.total || 0),0) - returnedByMethod['Credit Card'],
+    'Debit Card': bills.filter(b => b.payment_method === 'Debit Card').reduce((sum,b) => sum + Number(b.total || 0),0) - returnedByMethod['Debit Card'],
+    'Customer Credit': bills.filter(b => b.payment_method === 'Customer Credit').reduce((sum,b) => sum + Number(b.total || 0),0) - returnedByMethod['Customer Credit']
+  };
 
   box.innerHTML = `
     <h2>RS MART - Daily Sales Report</h2>
