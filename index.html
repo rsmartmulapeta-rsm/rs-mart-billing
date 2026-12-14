@@ -330,6 +330,13 @@ function escapeHTML(value) {
   });
 }
 
+function formatIndiaDateTime(value) {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '-';
+  return date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+}
+
 function setMessage(id, message, isError) {
   const node = el(id);
   node.textContent = message || '';
@@ -499,7 +506,7 @@ async function loadPurchaseHistory() {
     if (error) throw error;
     el('purchaseHistory').innerHTML = !data || !data.length ? 'No purchases recorded yet.' :
       '<table><thead><tr><th>Date</th><th>Product</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead><tbody>' +
-      data.map(p => '<tr><td>' + new Date(p.created_at).toLocaleString() + '</td><td>' +
+      data.map(p => '<tr><td>' + formatIndiaDateTime(p.created_at) + '</td><td>' +
         escapeHTML(p.product_name || '') + '</td><td>' + Number(p.quantity) +
         '</td><td>₹' + Number(p.purchase_price).toFixed(2) + '</td><td>₹' +
         Number(p.total).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
@@ -543,7 +550,7 @@ async function loadExpenseHistory() {
     const rows = data || [];
     el('expenseHistory').innerHTML = !rows.length ? 'No expenses recorded yet.' :
       '<table><thead><tr><th>Date</th><th>Description</th><th>Amount</th></tr></thead><tbody>' +
-      rows.map(e => '<tr><td>' + new Date(e.created_at).toLocaleString() +
+      rows.map(e => '<tr><td>' + formatIndiaDateTime(e.created_at) +
         '</td><td>' + escapeHTML(e.description) + '</td><td>₹' +
         Number(e.amount).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
   } catch (error) {
@@ -986,7 +993,7 @@ async function loadCustomerLedger() {
         const credit = r.entry_type === 'credit' ? Number(r.amount) : 0;
         const details = r.bill_number ? 'Bill ' + escapeHTML(r.bill_number) :
           escapeHTML(r.note || (r.entry_type === 'credit' ? 'Payment received' : 'Credit sale'));
-        return '<tr><td>' + new Date(r.created_at).toLocaleString('en-IN') +
+        return '<tr><td>' + formatIndiaDateTime(r.created_at) +
           '</td><td>' + details + '</td><td>₹' + debit.toFixed(2) +
           '</td><td>₹' + credit.toFixed(2) + '</td><td>₹' +
           Number(r.running_balance).toFixed(2) + '</td></tr>';
@@ -1146,7 +1153,7 @@ async function showSalesHistory() {
     const card = document.createElement('section');
     card.style.cssText = 'border:1px solid #ccc;padding:12px;margin:10px 0;border-radius:8px';
     card.innerHTML = '<b>' + escapeHTML(bill.bill_number || ('Bill #' + bill.id)) + '</b><br>Date: ' +
-      escapeHTML(new Date(bill.created_at).toLocaleString('en-IN')) + '<br>Payment: ' +
+      escapeHTML(formatIndiaDateTime(bill.created_at)) + '<br>Payment: ' +
       escapeHTML(bill.payment_method || '-') + '<br>Total: ₹' + Number(bill.total || 0).toFixed(2) +
       '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
       '<button type="button" class="detailsBtn">View Details</button>' +
@@ -1177,7 +1184,7 @@ function reprintHistoryBill(bill, items, names) {
   if (!receipt) { receipt = document.createElement('div'); receipt.id = 'historyReceiptPrint'; document.body.appendChild(receipt); }
   receipt.innerHTML = '<div style="text-align:center"><h2>RS MART</h2>Thank you! Visit Again</div>' +
     '<div>Bill: ' + escapeHTML(bill.bill_number || ('#' + bill.id)) + '</div>' +
-    '<div>Date: ' + escapeHTML(new Date(bill.created_at).toLocaleString('en-IN')) + '</div>' +
+    '<div>Date: ' + escapeHTML(formatIndiaDateTime(bill.created_at)) + '</div>' +
     '<div>Payment: ' + escapeHTML(bill.payment_method || '-') + '</div><hr><table style="width:100%">' +
     '<tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr>' +
     (items || []).map(i => '<tr><td>' + escapeHTML(names[i.product_id] || 'Product') + '</td><td>' +
