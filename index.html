@@ -1519,23 +1519,21 @@ reportButton.onclick = showDailyReport;
 document.body.insertBefore(reportButton, document.body.firstChild);
 const isPasswordRecovery = window.location.hash.includes('type=recovery');
 if (isPasswordRecovery) {
-  document.getElementById('loginScreen').style.display = 'none';
-  document.getElementById('passwordResetScreen').style.display = 'block';
+  // Old password-reset email links should not hide the new OTP login screen.
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  document.getElementById('passwordResetScreen').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'block';
 }
 db.auth.getSession().then(({data,error}) => {
   if (error) { showLogin('Session check failed: ' + error.message); return; }
-  if (isPasswordRecovery) {
-    document.getElementById('loginScreen').style.display = 'none';
-    document.getElementById('passwordResetScreen').style.display = 'block';
-  } else if (data.session) startAuthenticatedApp(data.session.user);
+  if (isPasswordRecovery) { showLogin('Please use Send Gmail OTP to sign in.'); }
+  else if (data.session) startAuthenticatedApp(data.session.user);
   else showLogin('');
 }).catch(error => showLogin('Could not check login: ' + error.message));
 
 db.auth.onAuthStateChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY') {
-    document.getElementById('loginScreen').style.display = 'none';
-    document.getElementById('passwordResetScreen').style.display = 'block';
-    document.getElementById('passwordResetMessage').textContent = 'Enter and save your new password.';
+    showLogin('This old reset link is not used. Please sign in with Gmail OTP.');
   } else if (event === 'SIGNED_OUT') {
     appStarted = false;
     showLogin('You have been signed out.');
