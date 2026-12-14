@@ -1556,7 +1556,9 @@ db.auth.onAuthStateChange((event, session) => {
   } else if (event === 'SIGNED_OUT') {
     appStarted = false;
     showLogin('You have been signed out.');
-  } else if (event === 'SIGNED_IN' && session) {
+  } else if (session && ['INITIAL_SESSION', 'SIGNED_IN', 'TOKEN_REFRESHED', 'USER_UPDATED'].includes(event)) {
+    // Supabase emits INITIAL_SESSION on page load when a valid session is
+    // already stored. Restore the authenticated app after refresh/reopen.
     if (!window.location.hash.includes('type=recovery')) startAuthenticatedApp(session.user);
   }
 });
