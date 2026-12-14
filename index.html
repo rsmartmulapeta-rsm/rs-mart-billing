@@ -322,7 +322,10 @@ async function sendRsMartOtp(event) {
     message.textContent = 'Only the authorized RS MART admin email can sign in.';
     return;
   }
+  const resendButton = document.getElementById('resendOtpButton');
   button.disabled = true;
+  if (resendButton) resendButton.disabled = true;
+  message.className = 'status';
   message.textContent = 'Sending OTP to your Gmail...';
   try {
     const { error } = await db.auth.signInWithOtp({
@@ -337,9 +340,13 @@ async function sendRsMartOtp(event) {
     document.getElementById('loginOtp').focus();
   } catch (error) {
     message.className = 'error';
-    message.textContent = 'Could not send OTP: ' + error.message;
+    const detail = String(error.message || '');
+    message.textContent = /rate.?limit|too many requests/i.test(detail)
+      ? 'OTP email limit reached. Please wait before trying again; repeated resend attempts can extend the delay. Check Gmail and Spam for an OTP already sent.'
+      : 'Could not send OTP: ' + detail;
   } finally {
     button.disabled = false;
+    if (resendButton) resendButton.disabled = false;
   }
 }
 
