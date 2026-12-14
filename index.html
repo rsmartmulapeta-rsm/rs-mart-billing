@@ -90,7 +90,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <p id="listMessage" class="small"></p>
     <p id="stockAlert" class="small" role="status"></p>
     <table>
-      <thead><tr><th>Barcode</th><th>Product</th><th>Selling Price</th><th>Stock</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Barcode</th><th>Product</th><th>Category</th><th>Selling Price</th><th>Stock</th><th>Actions</th></tr></thead>
       <tbody id="productList"></tbody>
     </table>
   </section>
@@ -99,13 +99,14 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <h2>Product Management</h2>
     <input id="barcode" placeholder="Barcode (optional)">
     <input id="pname" placeholder="Product Name">
+    <select id="productCategory"><option value="">Select Category</option></select>
     <input id="purchase" type="number" min="0" step="0.01" placeholder="Purchase Price">
     <input id="mrp" type="number" min="0" step="0.01" placeholder="MRP">
     <input id="selling" type="number" min="0.01" step="0.01" placeholder="Selling Price">
     <input id="stock" type="number" min="0" step="1" placeholder="Opening Stock">
     <button type="button" id="saveProductButton" onclick="saveProduct()">Save Product</button>
     <p id="productMessage"></p>
-    <p class="small">Note: Category selection is not connected in this version.</p>
+    <p class="small">Choose a category for every product.</p>
   </section>
 
   <section class="card no-print" id="editProductSection" style="display:none">
@@ -113,6 +114,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <input id="editProductId" type="hidden">
     <input id="editBarcode" placeholder="Barcode (optional)">
     <input id="editPname" placeholder="Product Name">
+    <select id="editProductCategory"><option value="">Select Category</option></select>
     <input id="editPurchase" type="number" min="0" step="0.01" placeholder="Purchase Price">
     <input id="editMrp" type="number" min="0" step="0.01" placeholder="MRP">
     <input id="editSelling" type="number" min="0.01" step="0.01" placeholder="Selling Price">
@@ -326,6 +328,7 @@ async function rsMartLogout() {
 document.getElementById('loginForm').addEventListener('submit', handleRsMartLogin);
 
 let allProducts = [];
+let allCategories = [];
 let cart = [];
 
 function el(id) {
@@ -419,6 +422,7 @@ async function saveProduct() {
   const mrp = Number(el('mrp').value);
   const selling = Number(el('selling').value);
   const stock = Number(el('stock').value);
+  const categoryId = Number(el('productCategory').value) || null;
 
   if (!name || !isValidProductMoney(purchase, true) ||
       !isValidProductMoney(mrp, true) ||
@@ -445,7 +449,7 @@ async function saveProduct() {
     const { error } = await db.from('products').insert([{
       barcode: barcode,
       name: name,
-      category_id: null,
+      category_id: categoryId,
       purchase_price: purchase,
       mrp: mrp,
       selling_price: selling,
@@ -455,7 +459,7 @@ async function saveProduct() {
     if (error) throw error;
 
     setMessage('productMessage', 'Product saved successfully.', false);
-    ['barcode','pname','purchase','mrp','selling','stock'].forEach(id => el(id).value = '');
+    ['barcode','pname','purchase','mrp','selling','stock','productCategory'].forEach(id => el(id).value = '');
     await loadProducts();
 loadPurchaseHistory();
 loadExpenseHistory();
@@ -588,6 +592,7 @@ function startProductEdit(productId) {
   el('editProductId').value = p.id;
   el('editBarcode').value = p.barcode || '';
   el('editPname').value = p.name || '';
+  el('editProductCategory').value = p.category_id ? String(p.category_id) : '';
   el('editPurchase').value = Number(p.purchase_price || 0);
   el('editMrp').value = Number(p.mrp || 0);
   el('editSelling').value = Number(p.selling_price || 0);
@@ -600,7 +605,7 @@ function startProductEdit(productId) {
 function cancelProductEdit() {
   editingProductId = null;
   el('editProductSection').style.display = 'none';
-  ['editProductId','editBarcode','editPname','editPurchase','editMrp','editSelling','editStock'].forEach(id => el(id).value = '');
+  ['editProductId','editBarcode','editPname','editProductCategory','editPurchase','editMrp','editSelling','editStock'].forEach(id => el(id).value = '');
   setMessage('editProductMessage', '', false);
 }
 
@@ -612,6 +617,7 @@ async function updateProduct() {
   const mrp = Number(el('editMrp').value);
   const selling = Number(el('editSelling').value);
   const stock = Number(el('editStock').value);
+  const categoryId = Number(el('editProductCategory').value) || null;
   if (!editingProductId || !name || !isValidProductMoney(purchase, true) ||
       !isValidProductMoney(mrp, true) || !isValidProductMoney(selling, false) ||
       !Number.isInteger(stock) || stock < 0) {
@@ -631,7 +637,7 @@ async function updateProduct() {
       }
     }
     const {data,error} = await db.from('products').update({
-      barcode, name, purchase_price:purchase, mrp, selling_price:selling, stock
+      barcode, name, category_id:categoryId, purchase_price:purchase, mrp, selling_price:selling, stock
     }).eq('id', editingProductId).select('id').maybeSingle();
     if (error) throw error;
     if (!data) throw new Error('No product updated. Please refresh and try again.');
@@ -800,11 +806,26 @@ async function processSalesReturn() {
   finally{button.disabled=false;}
 }
 
+async function loadCategories() {
+  try {
+    const { data, error } = await db.from('categories').select('id,name').order('name');
+    if (error) throw error;
+    allCategories = data || [];
+    const options = '<option value="">Select Category</option>' + allCategories.map(c =>
+      '<option value="' + Number(c.id) + '">' + escapeHTML(c.name) + '</option>'
+    ).join('');
+    el('productCategory').innerHTML = options;
+    el('editProductCategory').innerHTML = options;
+  } catch (error) {
+    setMessage('productMessage', 'Could not load categories: ' + error.message, true);
+  }
+}
+
 async function loadProducts() {
   setMessage('listMessage', 'Loading products...', false);
   try {
     const { data, error } = await db.from('products')
-      .select('id,barcode,name,purchase_price,mrp,selling_price,stock')
+      .select('id,barcode,name,category_id,purchase_price,mrp,selling_price,stock')
       .order('name');
 
     if (error) throw error;
@@ -829,6 +850,7 @@ async function loadProducts() {
         stock <= 5 ? ' <strong style="color:#b26a00">LOW STOCK</strong>' : '';
       return '<tr><td>' + escapeHTML(p.barcode || '') + '</td>' +
         '<td>' + escapeHTML(p.name) + '</td>' +
+        '<td>' + escapeHTML((allCategories.find(c => Number(c.id) === Number(p.category_id)) || {}).name || '-') + '</td>' +
         '<td>₹' + Number(p.selling_price || 0).toFixed(2) + '</td>' +
         '<td>' + stock + status + '</td>' +
         '<td><button type="button" onclick="startProductEdit(' + Number(p.id) + ')">Edit</button> ' +
@@ -1160,6 +1182,7 @@ function newBill() {
 }
 
 function initRsMartApp() {
+  loadCategories();
   setProfitDateDefaults();
   loadProducts();
   loadCustomers();
