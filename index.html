@@ -114,6 +114,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <button type="button" id="refreshButton" onclick="loadProducts()">Refresh Products</button>
     <button type="button" id="stockFilterButton" onclick="toggleStockFilter()" style="background:#555">Show Low / Out of Stock</button>
     <button type="button" id="stockCsvButton" onclick="downloadStockReorderList()" style="background:#287a48">Download Reorder List (CSV)</button>
+    <button type="button" id="allStockCsvButton" onclick="downloadAllProductsCsv()">Download Full Product List (CSV)</button>
     <input id="productListSearch" type="search" placeholder="Search product name, barcode or category" oninput="searchProductRows()" aria-label="Search products">
     <p id="productSearchCount" class="small" aria-live="polite"></p>
     <p id="listMessage" class="small"></p>
@@ -590,6 +591,36 @@ function downloadStockReorderList() {
   link.remove();
   URL.revokeObjectURL(url);
   setMessage('listMessage', items.length + ' low/out-of-stock product(s) exported.', false);
+}
+
+function downloadAllProductsCsv() {
+  if (!allProducts.length) {
+    setMessage('listMessage', 'No products available to export.', true);
+    return;
+  }
+  const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+  const rows = [
+    ['Barcode', 'Product Name', 'Category', 'MRP', 'Purchase Price', 'Selling Price', 'Current Stock', 'Stock Purchase Value', 'Potential Sales Value'],
+    ...allProducts.map(p => {
+      const category = (allCategories.find(c => Number(c.id) === Number(p.category_id)) || {}).name || '';
+      const stock = Number(p.stock || 0);
+      return [p.barcode || '', p.name || '', category, Number(p.mrp || 0).toFixed(2),
+        Number(p.purchase_price || 0).toFixed(2), Number(p.selling_price || 0).toFixed(2),
+        stock, (stock * Number(p.purchase_price || 0)).toFixed(2),
+        (stock * Number(p.selling_price || 0)).toFixed(2)];
+    })
+  ];
+  const csv = '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'RS-Mart-Full-Product-Stock.csv';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  setMessage('listMessage', allProducts.length + ' product(s) exported successfully.', false);
 }
 
 function el(id) {
