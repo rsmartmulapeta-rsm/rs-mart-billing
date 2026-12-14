@@ -1181,10 +1181,10 @@ function newBill() {
   setMessage('message', '', false);
 }
 
-function initRsMartApp() {
-  loadCategories();
+async function initRsMartApp() {
+  await loadCategories();
   setProfitDateDefaults();
-  loadProducts();
+  await loadProducts();
   loadCustomers();
   loadReturnableItems();
   loadPurchaseHistory();
