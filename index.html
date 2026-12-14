@@ -1616,8 +1616,40 @@ async function showSalesHistory() {
   (items || []).forEach(i => { if (!byBill[i.sale_id]) byBill[i.sale_id] = []; byBill[i.sale_id].push(i); });
 
   box.innerHTML = '<h2>RS MART - Sales History</h2><p class="small">Latest 100 bills. Search by bill number, payment method, date or amount.</p>' +
+    '<button type="button" id="exportSalesHistoryCsv" style="margin:8px 0">Download Sales History (CSV)</button>' +
     '<input id="salesHistorySearch" type="search" placeholder="Search bill number / payment / date / amount" style="width:100%;padding:10px;margin:8px 0">' +
     '<p id="salesHistoryCount" class="small" aria-live="polite"></p>';
+  document.getElementById('exportSalesHistoryCsv').addEventListener('click', () => {
+    const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const header = ['Bill Number','Date','Payment Method','Cash Amount','PhonePe / UPI Amount','Subtotal','Discount','Net Total','Items'];
+    const dataRows = bills.map(bill => {
+      const billItems = byBill[bill.id] || [];
+      const itemSummary = billItems.map(item =>
+        (names[item.product_id] || 'Product') + ' x ' + Number(item.quantity || 0)
+      ).join('; ');
+      return [
+        bill.bill_number || ('Bill #' + bill.id),
+        formatIndiaDateTime(bill.created_at),
+        bill.payment_method || '',
+        Number(bill.cash_amount || 0).toFixed(2),
+        Number(bill.upi_amount || 0).toFixed(2),
+        Number(bill.subtotal || bill.total || 0).toFixed(2),
+        Number(bill.discount || 0).toFixed(2),
+        Number(bill.total || 0).toFixed(2),
+        itemSummary
+      ];
+    });
+    const csv = [header, ...dataRows].map(row => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob(['\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'RS-Mart-Sales-History-Latest-100.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  });
   bills.forEach(bill => {
     const rows = byBill[bill.id] || [];
     const card = document.createElement('section');
