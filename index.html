@@ -38,12 +38,12 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   body.labels-printing #labelPrintArea,
   body.labels-printing #labelPrintArea *{visibility:visible!important}
   body.labels-printing #labelPrintArea{display:block!important;position:absolute;left:0;top:0;width:50mm}
-  body.labels-printing .barcode-label{width:50mm;height:30mm;box-sizing:border-box;padding:1.5mm 2mm;page-break-after:always;break-after:page;overflow:hidden;text-align:center;font-family:Arial,sans-serif;color:#000}
+  body.labels-printing .barcode-label{page:rs-mart-label;width:50mm;height:30mm;box-sizing:border-box;padding:1.5mm 2mm;page-break-after:always;break-after:page;overflow:hidden;text-align:center;font-family:Arial,sans-serif;color:#000}
   body.labels-printing .barcode-label:last-child{page-break-after:auto;break-after:auto}
   body.labels-printing .label-name{font-size:9pt;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:1mm}
   body.labels-printing .label-prices{display:flex;justify-content:space-between;font-size:8pt;margin-top:0.5mm}
   body.labels-printing .barcode-label svg{width:44mm!important;height:14mm!important}
-  @page{size:50mm 30mm;margin:0}
+  @page rs-mart-label{size:50mm 30mm;margin:0}
 }
 #receiptPrintHeader{display:none}
 @media print{
