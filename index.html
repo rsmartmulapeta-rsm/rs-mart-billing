@@ -206,7 +206,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <select id="paymentCustomer"><option value="">Select customer</option></select>
     <input id="customerPaymentAmount" type="number" min="0.01" step="0.01" placeholder="Amount Received (₹)">
     <input id="customerPaymentNote" maxlength="120" placeholder="Note (optional)">
-    <button type="button" onclick="receiveCustomerPayment()">Save Payment</button>
+    <button id="receiveCustomerPaymentButton" type="button" onclick="receiveCustomerPayment()">Save Payment</button>
     <p id="customerPaymentMessage"></p>
     <h3>Customer Balances</h3>
     <div id="customerList" class="small">Customer balances load here.</div>
@@ -1010,16 +1010,20 @@ async function saveCustomer() {
   finally{button.disabled=false;}
 }
 async function receiveCustomerPayment() {
+  const button=el('receiveCustomerPaymentButton');
   const customerId=Number(el('paymentCustomer').value), amount=Number(el('customerPaymentAmount').value);
   if(!Number.isInteger(customerId)||customerId<=0||!Number.isFinite(amount)||amount<=0){
     setMessage('customerPaymentMessage','Select customer and enter valid amount.',true);return;
   }
+  button.disabled=true;
+  setMessage('customerPaymentMessage','Saving customer payment...',false);
   try{
     const {error}=await db.rpc('add_customer_payment',{p_customer_id:customerId,p_amount:amount,p_note:el('customerPaymentNote').value.trim()||null});
     if(error) throw error;
     el('customerPaymentAmount').value='';el('customerPaymentNote').value='';
     setMessage('customerPaymentMessage','Customer payment saved.',false);await loadCustomers();
   }catch(error){setMessage('customerPaymentMessage','Payment failed: '+error.message,true);}
+  finally{button.disabled=false;}
 }
 
 async function saveBill() {
