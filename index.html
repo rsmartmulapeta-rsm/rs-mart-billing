@@ -940,7 +940,16 @@ function printBill() {
     alert('Add products first.');
     return;
   }
-  el('receiptPrintDate').textContent = 'Date: ' + new Date().toLocaleString('en-IN');
+  const subtotal = getBillSubtotal();
+  const discount = getBillDiscount();
+  if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
+    alert('Enter a valid discount not greater than the bill subtotal before printing.');
+    el('billDiscount').focus();
+    return;
+  }
+  el('receiptPrintDate').textContent = 'Date: ' + new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short'
+  }).format(new Date());
   el('receiptPrintPayment').textContent = 'Payment: ' + el('payment').value;
   window.print();
 }
