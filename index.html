@@ -345,7 +345,7 @@ async function verifyRsMartOtp(event) {
   const email = document.getElementById('loginEmail').value.trim().toLowerCase();
   const token = document.getElementById('loginOtp').value.trim();
   const message = document.getElementById('loginMessage');
-  if (email !== RS_MART_ADMIN_EMAIL || !/^\\d{6}$/.test(token)) {
+  if (email !== RS_MART_ADMIN_EMAIL || !/^\d{6}$/.test(token)) {
     message.textContent = 'Enter the authorized Gmail address and 6-digit OTP.';
     return;
   }
