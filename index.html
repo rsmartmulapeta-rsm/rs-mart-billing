@@ -1119,10 +1119,10 @@ el('product').addEventListener('keydown', function(event) {
   const match = allProducts.find(p =>
     p.barcode && String(p.barcode).trim() === scanned
   );
-  if (match && !el('price').value) {
-    el('price').value = Number(match.selling_price).toFixed(2);
-  }
   if (match) {
+    // A scanner must always load this product's own price, not a stale
+    // manually entered price left from the previous item.
+    el('price').value = Number(match.selling_price).toFixed(2);
     event.preventDefault();
     addItem();
   }
