@@ -176,6 +176,9 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <input id="adjustReason" maxlength="120" placeholder="Reason (damage, count correction, etc.)">
     <button type="button" id="adjustStockButton" onclick="adjustStock()">Save Stock Adjustment</button>
     <p id="adjustStockMessage" class="small"></p>
+    <h3>Recent Stock Adjustment History</h3>
+    <button type="button" id="exportStockAdjustmentsCsv" style="margin:8px 0">Download Adjustment History (CSV)</button>
+    <div id="stockAdjustmentHistory" class="small">Stock adjustment history loads here.</div>
   </section>
 
   <section class="card no-print" id="salesReturnSection">
@@ -333,6 +336,7 @@ function startCrossDeviceSync() {
   const refreshSharedData = () => {
     if (!document.body.classList.contains('authenticated') || document.hidden) return;
     loadProducts();
+    loadStockAdjustmentHistory();
     loadPurchaseHistory();
     loadExpenseHistory();
     loadReturnableItems();
@@ -1106,8 +1110,53 @@ async function adjustStock() {
     el('adjustQuantity').value='';el('adjustReason').value='';
     setMessage('adjustStockMessage','Stock adjustment saved. Reference: '+data,false);
     await loadProducts();
+    await loadStockAdjustmentHistory();
   }catch(error){setMessage('adjustStockMessage','Adjustment failed: '+error.message,true);}
   finally{button.disabled=false;}
+}
+
+async function loadStockAdjustmentHistory() {
+  try {
+    const { data, error } = await db.from('stock_adjustments')
+      .select('id,product_id,quantity_change,reason,stock_before,stock_after,created_at')
+      .order('created_at', { ascending: false }).limit(20);
+    if (error) throw error;
+    const rows = data || [];
+    const productName = id => {
+      const product = allProducts.find(p => Number(p.id) === Number(id));
+      return product ? product.name : 'Product #' + id;
+    };
+    el('stockAdjustmentHistory').innerHTML = !rows.length ? 'No stock adjustments recorded yet.' :
+      '<table><thead><tr><th>Date</th><th>Product</th><th>Change</th><th>Before</th><th>After</th><th>Reason</th></tr></thead><tbody>' +
+      rows.map(a => '<tr><td>' + formatIndiaDateTime(a.created_at) + '</td><td>' +
+        escapeHTML(productName(a.product_id)) + '</td><td>' + Number(a.quantity_change) +
+        '</td><td>' + Number(a.stock_before) + '</td><td>' + Number(a.stock_after) +
+        '</td><td>' + escapeHTML(a.reason || '') + '</td></tr>').join('') + '</tbody></table>';
+    const exportButton = el('exportStockAdjustmentsCsv');
+    if (exportButton) exportButton.onclick = () => {
+      if (!rows.length) {
+        setMessage('adjustStockMessage', 'No stock adjustment records available to export.', true);
+        return;
+      }
+      const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const csvRows = [
+        ['Date', 'Product', 'Quantity Change', 'Stock Before', 'Stock After', 'Reason'],
+        ...rows.map(a => [a.created_at || '', productName(a.product_id), a.quantity_change, a.stock_before, a.stock_after, a.reason || ''])
+      ];
+      const csv = '\uFEFF' + csvRows.map(row => row.map(csvCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Stock-Adjustment-History.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    };
+  } catch (error) {
+    el('stockAdjustmentHistory').textContent = 'Could not load stock adjustment history: ' + error.message;
+  }
 }
 
 async function loadReturnableItems() {
@@ -1618,6 +1667,7 @@ async function initRsMartApp() {
   await loadCategories();
   setProfitDateDefaults();
   await loadProducts();
+  loadStockAdjustmentHistory();
   loadCustomers();
   loadReturnableItems();
   loadPurchaseHistory();
