@@ -83,16 +83,22 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 </section>
 
 <section id="passwordResetScreen" class="card" style="display:none;max-width:420px;margin:12vh auto;padding:24px">
-  <h2 style="text-align:center">Set New RS MART Password</h2>
-  <p class="small">Enter a new password after opening the reset email link.</p>
-  <form id="passwordResetForm">
+  <h2 style="text-align:center">Reset RS MART Password</h2>
+  <p class="small">Enter the 6-digit OTP sent to your Gmail. No reset link is needed.</p>
+  <form id="recoveryOtpForm">
+    <label for="recoveryOtp">Gmail OTP</label>
+    <input id="recoveryOtp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="Enter 6-digit OTP" required>
+    <button id="verifyRecoveryOtpButton" type="submit" style="width:100%;margin-top:10px">Verify OTP</button>
+  </form>
+  <form id="passwordResetForm" style="display:none;margin-top:14px">
     <label for="newPassword">New Password</label>
     <input id="newPassword" type="password" autocomplete="new-password" minlength="8" required>
     <label for="confirmNewPassword">Confirm New Password</label>
     <input id="confirmNewPassword" type="password" autocomplete="new-password" minlength="8" required>
     <button id="saveNewPasswordButton" type="submit" style="width:100%;margin-top:10px">Save New Password</button>
   </form>
-  <p id="passwordResetMessage" class="error" role="status"></p>
+  <p id="passwordResetMessage" class="status" role="status" aria-live="polite"></p>
+  <a id="openRecoveryGmailButton" href="https://mail.google.com/" target="_blank" rel="noopener noreferrer" style="display:none;width:100%;margin-top:10px;padding:12px;border-radius:7px;background:#1769aa;color:#fff;text-align:center;text-decoration:none;font-weight:bold">Open Gmail – Check OTP</a>
 </section>
 
 <header>
@@ -395,14 +401,51 @@ async function requestRsMartPasswordReset() {
     return;
   }
   button.disabled = true;
-  message.textContent = 'Sending password reset email...';
+  message.textContent = 'Sending password-reset OTP to Gmail...';
   try {
-    const redirectTo = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'https://rsmartmulapeta-rsm.github.io/rs-mart-billing/' : (window.location.origin + window.location.pathname);
-    const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo });
+    const { error } = await db.auth.resetPasswordForEmail(email);
     if (error) throw error;
-    message.textContent = 'Password reset email sent. Open the newest email and follow its link.';
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('passwordResetScreen').style.display = 'block';
+    document.getElementById('recoveryOtpForm').style.display = 'block';
+    document.getElementById('passwordResetForm').style.display = 'none';
+    document.getElementById('openRecoveryGmailButton').style.display = 'block';
+    document.getElementById('passwordResetMessage').className = 'status';
+    document.getElementById('passwordResetMessage').textContent = 'OTP sent. Open Gmail, enter the newest 6-digit OTP, and verify it.';
+    document.getElementById('recoveryOtp').focus();
   } catch (error) {
-    message.textContent = 'Could not send reset email: ' + error.message + '. The GitHub Pages URL may need to be added to Supabase Auth Redirect URLs.';
+    message.className = 'error';
+    message.textContent = 'Could not send reset OTP: ' + error.message + '. Check the Supabase Recovery email template and email rate limit.';
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function verifyRsMartRecoveryOtp(event) {
+  event.preventDefault();
+  const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+  const token = document.getElementById('recoveryOtp').value.trim();
+  const button = document.getElementById('verifyRecoveryOtpButton');
+  const message = document.getElementById('passwordResetMessage');
+  if (email !== RS_MART_ADMIN_EMAIL || !/^\\d{6}$/.test(token)) {
+    message.className = 'error';
+    message.textContent = 'Enter the authorized Gmail address and valid 6-digit OTP.';
+    return;
+  }
+  button.disabled = true;
+  message.textContent = 'Verifying password-reset OTP...';
+  try {
+    const { error } = await db.auth.verifyOtp({ email, token, type: 'recovery' });
+    if (error) throw error;
+    document.getElementById('recoveryOtpForm').style.display = 'none';
+    document.getElementById('openRecoveryGmailButton').style.display = 'none';
+    document.getElementById('passwordResetForm').style.display = 'block';
+    message.className = 'status';
+    message.textContent = 'OTP verified. Set your new password below.';
+    document.getElementById('newPassword').focus();
+  } catch (error) {
+    message.className = 'error';
+    message.textContent = 'OTP verification failed: ' + error.message;
   } finally {
     button.disabled = false;
   }
@@ -449,7 +492,7 @@ async function rsMartLogout() {
 document.getElementById('otpRequestForm').addEventListener('submit', sendRsMartOtp);
 document.getElementById('otpVerifyForm').addEventListener('submit', verifyRsMartOtp);
 document.getElementById('resendOtpButton').addEventListener('click', sendRsMartOtp);
-document.getElementById('passwordResetForm').addEventListener('submit', handleRsMartPasswordReset);
+document.getElementById('recoveryOtpForm').addEventListener('submit', verifyRsMartRecoveryOtp);\ndocument.getElementById('passwordResetForm').addEventListener('submit', handleRsMartPasswordReset);
 
 let allProducts = [];
 let allCategories = [];
