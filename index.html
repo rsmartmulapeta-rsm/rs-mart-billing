@@ -1337,10 +1337,29 @@ async function loadCustomers() {
       '<option value="' + x.id + '">' + escapeHTML(x.name) + ' (Due: ₹' + Number(x.balance).toFixed(2) + ')</option>').join('');
     el('ledgerCustomer').innerHTML = '<option value="">Select customer</option>' + rows.map(x =>
       '<option value="' + x.id + '">' + escapeHTML(x.name) + '</option>').join('');
+    const totalOutstanding = rows.reduce((sum, x) => sum + Math.max(0, Number(x.balance || 0)), 0);
+    const customersWithDue = rows.filter(x => Number(x.balance || 0) > 0);
     el('customerList').innerHTML = !rows.length ? 'No customers added yet.' :
-      '<table><thead><tr><th>Customer</th><th>Mobile</th><th>Balance Due</th></tr></thead><tbody>' +
+      '<p><strong>Total Outstanding: ₹' + totalOutstanding.toFixed(2) +
+      '</strong> | Customers with Due: ' + customersWithDue.length + '</p>' +
+      '<input id="customerBalanceSearch" type="search" placeholder="Search customer name or mobile" style="width:100%;padding:10px;margin:8px 0">' +
+      '<p id="customerBalanceCount" class="small" aria-live="polite"></p>' +
+      '<table><thead><tr><th>Customer</th><th>Mobile</th><th>Balance Due</th></tr></thead><tbody id="customerBalanceRows">' +
       rows.map(x => '<tr><td>' + escapeHTML(x.name) + '</td><td>' + escapeHTML(x.phone || '') +
       '</td><td>₹' + Number(x.balance).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
+    const customerSearch = el('customerBalanceSearch');
+    customerSearch.addEventListener('input', () => {
+      const query = customerSearch.value.trim().toLowerCase();
+      const customerRows = Array.from(el('customerBalanceRows').rows);
+      let shown = 0;
+      customerRows.forEach(row => {
+        const matches = !query || row.textContent.toLowerCase().includes(query);
+        row.hidden = !matches;
+        if (matches) shown++;
+      });
+      el('customerBalanceCount').textContent = shown + ' of ' + customerRows.length + ' customers shown.';
+    });
+    el('customerBalanceCount').textContent = rows.length + ' customer(s) shown.';
   } catch (error) { el('customerList').textContent = 'Could not load customers: ' + error.message; }
 }
 async function loadCustomerLedger() {
