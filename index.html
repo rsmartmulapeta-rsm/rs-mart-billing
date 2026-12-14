@@ -124,8 +124,13 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 
   <section class="card no-print" id="backupSection">
     <h2>Backup & Data Safety</h2>
-    <p class="small">Download the core product and billing data to your phone or computer. Restricted financial and customer tables are excluded until secure staff login is enabled.</p>
-    <button type="button" id="backupButton" onclick="downloadRsMartBackup()">Download Core Backup (JSON)</button>
+    <p class="small">Download all 10 RS MART business tables as a JSON backup. Keep the file in a safe place.</p>
+    <button type="button" id="backupButton" onclick="downloadRsMartBackup()">Download Full Backup (JSON)</button>
+    <hr>
+    <p><strong>Restore from backup</strong></p>
+    <p class="small">Restore works only when all RS MART business tables are empty. It will not merge with existing records. The database restore runs as one transaction.</p>
+    <input type="file" id="restoreBackupFile" accept=".json,application/json">
+    <button type="button" id="restoreBackupButton" class="remove" onclick="restoreRsMartBackup()">Restore Backup</button>
     <p id="backupMessage" class="small" role="status"></p>
   </section>
 
@@ -657,6 +662,33 @@ async function downloadRsMartBackup() {
   } finally {
     button.disabled=false;
   }
+}
+
+async function restoreRsMartBackup() {
+  const button=el('restoreBackupButton');
+  const file=el('restoreBackupFile').files[0];
+  const status=el('backupMessage');
+  if(!file){status.className='error';status.textContent='Choose an RS MART JSON backup file first.';return;}
+  if(file.size>25*1024*1024){status.className='error';status.textContent='Backup file is larger than 25 MB.';return;}
+  if(!confirm('Restore this backup? This works only on a completely empty RS MART database. Existing data will never be overwritten.'))return;
+  button.disabled=true;status.className='small';status.textContent='Reading and validating backup...';
+  try{
+    const backup=JSON.parse(await file.text());
+    const tables=['categories','products','sales','sale_items','expenses','purchases','customers','customer_ledger','stock_adjustments','sales_returns'];
+    if(!backup||backup.app!=='RS MART Billing'||backup.format_version!==2||!backup.tables||typeof backup.tables!=='object')
+      throw new Error('Unsupported or invalid RS MART backup format.');
+    for(const table of tables)if(!Array.isArray(backup.tables[table]))throw new Error('Backup is missing valid data for '+table+'.');
+    const total=tables.reduce((sum,table)=>sum+backup.tables[table].length,0);
+    if(!confirm('The selected file contains '+total+' records across 10 tables. Continue with restore?'))return;
+    status.textContent='Restoring '+total+' records. Please keep this page open...';
+    const {data,error}=await db.rpc('restore_rs_mart_backup',{p_backup:backup});
+    if(error)throw error;
+    await loadProducts();await loadPurchaseHistory();await loadExpenseHistory();await loadCustomers();await loadReturnableItems();
+    status.className='status';status.textContent='Restore successful: '+Number(data.restored_records||0)+' records restored across '+Number(data.tables||10)+' tables.';
+    el('restoreBackupFile').value='';
+  }catch(error){
+    status.className='error';status.textContent='Restore failed: '+error.message+'. No partial database restore was committed.';
+  }finally{button.disabled=false;}
 }
 
 async function adjustStock() {
