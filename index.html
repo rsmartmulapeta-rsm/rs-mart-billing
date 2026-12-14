@@ -1228,6 +1228,12 @@ async function showDailyReport() {
   }
 
   const bills = data || [];
+  const { data: returns, error: returnsError } = await db.from('sales_returns')
+    .select('total').gte('created_at', start.toISOString()).lt('created_at', end.toISOString());
+  if (returnsError) {
+    box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(returnsError.message) + '</p>';
+    return;
+  }
   const { data: expenseTotalData, error: expenseError } = await db.rpc('get_expenses_for_day', {
     p_day: localDay
   });
@@ -1236,7 +1242,9 @@ async function showDailyReport() {
     return;
   }
   const dailyExpenses = Number(expenseTotalData || 0);
-  const total = bills.reduce((s,b) => s + Number(b.total || 0),0);
+  const grossSales = bills.reduce((s,b) => s + Number(b.total || 0),0);
+  const returnTotal = (returns || []).reduce((sum, item) => sum + Number(item.total || 0), 0);
+  const total = grossSales - returnTotal;
   const paymentMethods = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Customer Credit'];
   const paymentTotals = Object.fromEntries(paymentMethods.map(method => [
     method,
@@ -1248,9 +1256,11 @@ async function showDailyReport() {
     <h2>RS MART - Daily Sales Report</h2>
     <p>Date: ${indiaDay}/${indiaMonth}/${indiaYear}</p>
     <p>Total Bills: ${bills.length}</p>
-    <p>Total Sales: ₹${total.toFixed(2)}</p>
+    <p>Gross Sales: ₹${grossSales.toFixed(2)}</p>
+    <p>Sales Returns: ₹${returnTotal.toFixed(2)}</p>
+    <p><strong>Net Sales (after returns): ₹${total.toFixed(2)}</strong></p>
     <p>Today's Expenses: ₹${dailyExpenses.toFixed(2)}</p>
-    <p><strong>Sales minus Expenses: ₹${(total - dailyExpenses).toFixed(2)}</strong></p>
+    <p><strong>Net Sales minus Expenses: ₹${(total - dailyExpenses).toFixed(2)}</strong></p>
     <p class="small">This is sales less recorded expenses, not accounting net profit.</p>
     <hr>
     <h3>Payment-wise Collection</h3>
