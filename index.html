@@ -396,9 +396,9 @@ function printBarcodeLabels() {
     setMessage('labelMessage', 'Prepare labels first.', true);
     return;
   }
+  // Keep label-only print styling active until the browser finishes printing.
   document.body.classList.add('labels-printing');
   window.print();
-  setTimeout(() => document.body.classList.remove('labels-printing'), 1000);
 }
 
 window.addEventListener('afterprint', () => document.body.classList.remove('labels-printing'));
