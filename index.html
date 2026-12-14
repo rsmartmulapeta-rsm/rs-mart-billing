@@ -417,6 +417,16 @@ async function saveProduct() {
   setMessage('productMessage', 'Saving product...', false);
 
   try {
+    if (barcode) {
+      const { data: existingBarcode, error: barcodeCheckError } = await db
+        .from('products').select('id,name').eq('barcode', barcode).maybeSingle();
+      if (barcodeCheckError) throw barcodeCheckError;
+      if (existingBarcode) {
+        setMessage('productMessage', 'This barcode is already assigned to "' + existingBarcode.name + '". Use a different barcode.', true);
+        return;
+      }
+    }
+
     const { error } = await db.from('products').insert([{
       barcode: barcode,
       name: name,
