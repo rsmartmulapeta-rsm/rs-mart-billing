@@ -341,12 +341,24 @@ async function sendRsMartOtp(event) {
   } catch (error) {
     message.className = 'error';
     const detail = String(error.message || '');
-    message.textContent = /rate.?limit|too many requests/i.test(detail)
-      ? 'OTP email limit reached. Please wait before trying again; repeated resend attempts can extend the delay. Check Gmail and Spam for an OTP already sent.'
-      : 'Could not send OTP: ' + detail;
+    const rateLimited = /rate.?limit|too many requests/i.test(detail);
+    if (rateLimited) {
+      // An OTP sent before the provider limit may still be valid. Keep the
+      // verification form visible so the admin can use that existing code.
+      document.getElementById('otpVerifyForm').style.display = 'block';
+      document.getElementById('openGmailButton').style.display = 'block';
+      message.textContent = 'OTP email limit reached. Do not resend now. Check Gmail and Spam for the OTP already sent, then enter that 6-digit code below.';
+      button.disabled = true;
+      if (resendButton) resendButton.disabled = true;
+    } else {
+      message.textContent = 'Could not send OTP: ' + detail;
+    }
   } finally {
-    button.disabled = false;
-    if (resendButton) resendButton.disabled = false;
+    // Preserve the rate-limit lock; verification remains available.
+    if (!/rate.?limit|too many requests/i.test(String(message.textContent || ''))) {
+      button.disabled = false;
+      if (resendButton) resendButton.disabled = false;
+    }
   }
 }
 
