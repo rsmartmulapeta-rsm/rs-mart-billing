@@ -594,6 +594,15 @@ async function updateProduct() {
   button.disabled = true;
   setMessage('editProductMessage', 'Updating product...', false);
   try {
+    if (barcode) {
+      const {data: duplicate, error: barcodeCheckError} = await db.from('products')
+        .select('id,name').eq('barcode', barcode).neq('id', editingProductId).maybeSingle();
+      if (barcodeCheckError) throw barcodeCheckError;
+      if (duplicate) {
+        setMessage('editProductMessage', 'This barcode is already assigned to "' + duplicate.name + '". Use a different barcode.', true);
+        return;
+      }
+    }
     const {data,error} = await db.from('products').update({
       barcode, name, purchase_price:purchase, mrp, selling_price:selling, stock
     }).eq('id', editingProductId).select('id').maybeSingle();
