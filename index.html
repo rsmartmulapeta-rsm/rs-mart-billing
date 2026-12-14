@@ -1230,13 +1230,24 @@ async function loadProfitLossReport() {
     if (error) throw error;
     const r = (data || [])[0];
     if (!r) throw new Error('No report data returned.');
+    const { data: expenseBreakdown, error: expenseBreakdownError } = await db.rpc('get_expense_category_totals', {
+      p_start: start,
+      p_end: end
+    });
+    if (expenseBreakdownError) throw expenseBreakdownError;
     const money = n => '₹' + Number(n || 0).toFixed(2);
     const uncosted = Number(r.uncosted_sale_items || 0);
+    const expenseRows = (expenseBreakdown || []).length
+      ? '<table><thead><tr><th>Expense Category</th><th>Total</th></tr></thead><tbody>' +
+        expenseBreakdown.map(e => '<tr><td>' + escapeHTML(e.category) + '</td><td>' + money(e.total_amount) + '</td></tr>').join('') +
+        '</tbody></table>'
+      : '<p class="small">No expenses recorded for this date range.</p>';
     el('profitLossResult').innerHTML =
       '<p>Net Sales (after returns): <strong>' + money(r.total_sales) + '</strong></p>' +
       '<p>Net Cost of Goods Sold (after returned stock): ' + money(r.cost_of_goods) + '</p>' +
       '<p>Gross Profit (cost-tracked items): <strong>' + money(r.tracked_gross_profit) + '</strong></p>' +
       '<p>Recorded Expenses: ' + money(r.total_expenses) + '</p>' +
+      '<h3>Expense Category Breakdown</h3>' + expenseRows +
       '<p>Tracked Profit after Expenses: <strong>' + money(r.tracked_profit_after_expenses) + '</strong></p>' +
       (uncosted ? '<p class="error">Warning: ' + uncosted + ' sold item row(s) have no saved purchase cost. Historical profit is incomplete.</p>' :
         '<p class="status">All sold items in this date range have saved purchase costs.</p>') +
