@@ -2018,13 +2018,40 @@ async function showDailyReport() {
     <p>Today's Expenses: ₹${dailyExpenses.toFixed(2)}</p>
     <p><strong>Net Sales minus Expenses: ₹${(total - dailyExpenses).toFixed(2)}</strong></p>
     <p class="small">This is sales less recorded expenses, not accounting net profit.</p>
+    <button type="button" id="downloadDailyReportCsv" style="margin:8px 0;padding:10px">Download Daily Report (CSV)</button>
     <hr>
     <h3>Payment-wise Net Sales</h3>
     <p class="small">Today's returns are deducted from the original bill's payment method. A payment method can show a negative amount when today's returns exceed today's sales for that method.</p>
     ${paymentMethods.map(method =>
       '<p>' + escapeHTML(method === 'UPI' ? 'PhonePe / UPI' : method) + ' Net Sales: ₹' +
       paymentTotals[method].toFixed(2) + '</p>'
-    ).join('')}`;
+    ).join('')};
+  document.getElementById('downloadDailyReportCsv').onclick = () => {
+    const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const csvRows = [
+      ['RS MART - Daily Sales Report'],
+      ['Date', localDay],
+      ['Total Bills', bills.length],
+      ['Gross Sales', grossSales.toFixed(2)],
+      ['Sales Returns', returnTotal.toFixed(2)],
+      ['Net Sales After Returns', total.toFixed(2)],
+      ["Today's Expenses", dailyExpenses.toFixed(2)],
+      ['Net Sales Minus Expenses', (total - dailyExpenses).toFixed(2)],
+      [],
+      ['Payment Method', 'Net Sales'],
+      ...paymentMethods.map(method => [method === 'UPI' ? 'PhonePe / UPI' : method, paymentTotals[method].toFixed(2)])
+    ];
+    const csv = '\uFEFF' + csvRows.map(row => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'RS-Mart-Daily-Sales-' + localDay + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };`;
   } catch (error) {
     box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(error.message || 'Unable to load report.') + '</p>';
   }
