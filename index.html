@@ -1198,9 +1198,20 @@ function reprintHistoryBill(bill, items, names) {
     style.textContent = '@media print{@page{size:58mm auto;margin:3mm}body.history-reprint *{visibility:hidden!important}body.history-reprint #historyReceiptPrint,body.history-reprint #historyReceiptPrint *{visibility:visible!important}body.history-reprint #historyReceiptPrint{display:block!important;position:absolute;left:0;top:0;width:52mm;font:10px Arial,sans-serif;color:#000;background:#fff}}';
     document.head.appendChild(style);
   }
+  // Keep the print-only layout active until the browser has finished printing.
+  // Removing the class immediately can hide the receipt before some browsers capture it.
+  const finishHistoryPrint = () => {
+    document.body.classList.remove('history-reprint');
+    window.removeEventListener('afterprint', finishHistoryPrint);
+  };
   document.body.classList.add('history-reprint');
-  window.print();
-  document.body.classList.remove('history-reprint');
+  window.addEventListener('afterprint', finishHistoryPrint);
+  try {
+    window.print();
+  } catch (error) {
+    finishHistoryPrint();
+    throw error;
+  }
 }
 
 const historyButton = document.createElement('button');
