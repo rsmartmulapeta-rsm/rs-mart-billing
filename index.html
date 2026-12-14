@@ -226,6 +226,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <button type="button" id="saveExpenseButton" onclick="recordExpense()">Save Expense</button>
     <p id="expenseMessage"></p>
     <h3>Recent Expenses</h3>
+    <button type="button" id="exportExpenseHistoryCsv" style="margin:8px 0">Download Expense History (CSV)</button>
     <div id="expenseHistory" class="small">Expense history loads here.</div>
   </section>
 
@@ -854,6 +855,29 @@ async function loadExpenseHistory() {
       rows.map(e => '<tr><td>' + formatIndiaDateTime(e.created_at) +
         '</td><td>' + escapeHTML(e.category) + '</td><td>' + escapeHTML(e.description) + '</td><td>₹' +
         Number(e.amount).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
+    const exportButton = el('exportExpenseHistoryCsv');
+    if (exportButton) exportButton.onclick = () => {
+      if (!rows.length) {
+        setMessage('expenseMessage', 'No expense records available to export.', true);
+        return;
+      }
+      const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const csvRows = [
+        ['Date', 'Category', 'Description', 'Amount'],
+        ...rows.map(e => [e.created_at || '', e.category || '', e.description || '', e.amount])
+      ];
+      const csv = '\uFEFF' + csvRows.map(row => row.map(csvCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Expense-History.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setMessage('expenseMessage', 'Expense history CSV downloaded.', false);
+    };
   } catch (error) {
     el('expenseHistory').textContent = 'Could not load expenses: ' + error.message;
   }
