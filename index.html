@@ -420,11 +420,11 @@ async function saveProduct() {
   const selling = Number(el('selling').value);
   const stock = Number(el('stock').value);
 
-  if (!name || !Number.isFinite(purchase) || purchase < 0 ||
-      !Number.isFinite(mrp) || mrp < 0 ||
-      !Number.isFinite(selling) || selling <= 0 ||
+  if (!name || !isValidProductMoney(purchase, true) ||
+      !isValidProductMoney(mrp, true) ||
+      !isValidProductMoney(selling, false) ||
       !Number.isInteger(stock) || stock < 0) {
-    setMessage('productMessage', 'Please enter valid product details.', true);
+    setMessage('productMessage', 'Enter valid product details. Prices must have up to 2 decimal places.', true);
     return;
   }
 
@@ -470,7 +470,9 @@ loadExpenseHistory();
 function updatePurchaseTotal() {
   const qty = Number(el('purchaseQty').value || 0);
   const rate = Number(el('purchaseRate').value || 0);
-  el('purchaseTotal').textContent = 'Purchase Total: ₹' + (qty * rate).toFixed(2);
+  const total = Math.round(qty * rate * 100) / 100;
+  el('purchaseTotal').textContent = 'Purchase Total: ₹' +
+    (Number.isFinite(total) ? total.toFixed(2) : '—');
 }
 el('purchaseQty').addEventListener('input', updatePurchaseTotal);
 el('purchaseRate').addEventListener('input', updatePurchaseTotal);
@@ -481,9 +483,9 @@ async function recordPurchase() {
   const qty = Number(el('purchaseQty').value);
   const rate = Number(el('purchaseRate').value);
   if (!Number.isInteger(productId) || productId <= 0 ||
-      !Number.isFinite(qty) || qty <= 0 ||
-      !Number.isFinite(rate) || rate < 0) {
-    setMessage('purchaseMessage', 'Select product and enter valid quantity and purchase rate.', true);
+      !Number.isFinite(qty) || qty <= 0 || !hasAtMostTwoDecimals(qty) ||
+      !isValidProductMoney(rate, true)) {
+    setMessage('purchaseMessage', 'Select product. Quantity and purchase rate must be positive/valid with up to 2 decimal places.', true);
     return;
   }
   button.disabled = true;
@@ -569,6 +571,16 @@ async function loadExpenseHistory() {
 
 let editingProductId = null;
 
+function hasAtMostTwoDecimals(value) {
+  return Number.isFinite(value) &&
+    Math.abs(value * 100 - Math.round(value * 100)) <= 1e-7;
+}
+
+function isValidProductMoney(value, allowZero) {
+  return hasAtMostTwoDecimals(value) && value >= (allowZero ? 0 : 0.01) &&
+    value <= 99999999.99;
+}
+
 function startProductEdit(productId) {
   const p = allProducts.find(x => Number(x.id) === Number(productId));
   if (!p) { alert('Product not found. Refresh and try again.'); return; }
@@ -600,10 +612,10 @@ async function updateProduct() {
   const mrp = Number(el('editMrp').value);
   const selling = Number(el('editSelling').value);
   const stock = Number(el('editStock').value);
-  if (!editingProductId || !name || !Number.isFinite(purchase) || purchase < 0 ||
-      !Number.isFinite(mrp) || mrp < 0 || !Number.isFinite(selling) || selling <= 0 ||
+  if (!editingProductId || !name || !isValidProductMoney(purchase, true) ||
+      !isValidProductMoney(mrp, true) || !isValidProductMoney(selling, false) ||
       !Number.isInteger(stock) || stock < 0) {
-    setMessage('editProductMessage', 'Please enter valid product details.', true);
+    setMessage('editProductMessage', 'Enter valid product details. Prices must have up to 2 decimal places.', true);
     return;
   }
   button.disabled = true;
