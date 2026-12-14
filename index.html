@@ -67,14 +67,17 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 <section id="loginScreen" class="card" style="max-width:420px;margin:12vh auto;padding:24px">
   <h2 style="text-align:center">RS MART Admin Login</h2>
   <p class="small">Sign in with the authorized RS MART admin account.</p>
-  <form id="loginForm">
-    <label for="loginEmail">Email</label>
+  <form id="otpRequestForm">
+    <label for="loginEmail">Admin Gmail</label>
     <input id="loginEmail" type="email" autocomplete="username" value="rsmart.mulapeta@gmail.com" required>
-    <label for="loginPassword">Password</label>
-    <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter password" required>
-    <button id="loginButton" type="submit" style="width:100%;margin-top:10px">Sign In</button>
+    <button id="sendOtpButton" type="submit" style="width:100%;margin-top:10px">Send Gmail OTP</button>
   </form>
-  <button type="button" id="forgotPasswordButton" style="display:block;width:100%;margin-top:12px;padding:14px;background:#1769aa;color:#fff;font-weight:700;border:0;border-radius:8px;cursor:pointer">FORGOT PASSWORD? / RESET PASSWORD</button>
+  <form id="otpVerifyForm" style="display:none;margin-top:14px">
+    <label for="loginOtp">6-digit OTP</label>
+    <input id="loginOtp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="Enter Gmail OTP" required>
+    <button id="verifyOtpButton" type="submit" style="width:100%;margin-top:10px">Verify OTP & Login</button>
+    <button id="resendOtpButton" type="button" style="width:100%;margin-top:8px;background:#1769aa">Resend OTP</button>
+  </form>
   <p id="loginMessage" class="error" role="status"></p>
 </section>
 
@@ -309,25 +312,52 @@ function startAuthenticatedApp(user) {
   }
 }
 
-async function handleRsMartLogin(event) {
-  event.preventDefault();
-  const button = document.getElementById('loginButton');
-  const email = document.getElementById('loginEmail').value.trim().toLowerCase();
-  const password = document.getElementById('loginPassword').value;
+async function sendRsMartOtp(event) {
+  if (event) event.preventDefault();
+  const button = document.getElementById('sendOtpButton');
   const message = document.getElementById('loginMessage');
+  const email = document.getElementById('loginEmail').value.trim().toLowerCase();
   if (email !== RS_MART_ADMIN_EMAIL) {
     message.textContent = 'Only the authorized RS MART admin email can sign in.';
     return;
   }
   button.disabled = true;
-  message.textContent = 'Signing in...';
+  message.textContent = 'Sending OTP to your Gmail...';
   try {
-    const { data, error } = await db.auth.signInWithPassword({ email, password });
+    const { error } = await db.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false }
+    });
     if (error) throw error;
-    document.getElementById('loginPassword').value = '';
+    document.getElementById('otpVerifyForm').style.display = 'block';
+    document.getElementById('loginOtp').focus();
+    message.textContent = 'OTP sent. Check Gmail Inbox and Spam. Enter the 6-digit code here.';
+  } catch (error) {
+    message.textContent = 'Could not send OTP: ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function verifyRsMartOtp(event) {
+  event.preventDefault();
+  const button = document.getElementById('verifyOtpButton');
+  const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+  const token = document.getElementById('loginOtp').value.trim();
+  const message = document.getElementById('loginMessage');
+  if (email !== RS_MART_ADMIN_EMAIL || !/^\\d{6}$/.test(token)) {
+    message.textContent = 'Enter the authorized Gmail address and 6-digit OTP.';
+    return;
+  }
+  button.disabled = true;
+  message.textContent = 'Verifying OTP...';
+  try {
+    const { data, error } = await db.auth.verifyOtp({ email, token, type: 'email' });
+    if (error) throw error;
+    document.getElementById('loginOtp').value = '';
     startAuthenticatedApp(data.user);
   } catch (error) {
-    message.textContent = 'Login failed: ' + error.message;
+    message.textContent = 'OTP verification failed: ' + error.message;
   } finally {
     button.disabled = false;
   }
@@ -393,8 +423,9 @@ async function rsMartLogout() {
   showLogin(error ? 'Signed out locally. ' + error.message : 'You have been signed out.');
 }
 
-document.getElementById('loginForm').addEventListener('submit', handleRsMartLogin);
-document.getElementById('forgotPasswordButton').addEventListener('click', requestRsMartPasswordReset);
+document.getElementById('otpRequestForm').addEventListener('submit', sendRsMartOtp);
+document.getElementById('otpVerifyForm').addEventListener('submit', verifyRsMartOtp);
+document.getElementById('resendOtpButton').addEventListener('click', sendRsMartOtp);
 document.getElementById('passwordResetForm').addEventListener('submit', handleRsMartPasswordReset);
 
 let allProducts = [];
