@@ -118,6 +118,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <p id="productSearchCount" class="small" aria-live="polite"></p>
     <p id="listMessage" class="small"></p>
     <p id="stockAlert" class="small" role="status"></p>
+    <div id="inventorySummary" class="small" style="background:#fff7ed;border:1px solid #f3d2ad;border-radius:8px;padding:12px;margin:10px 0" aria-live="polite">Inventory summary will appear after products load.</div>
     <table>
       <thead><tr><th>Barcode</th><th>Product</th><th>Category</th><th>Selling Price</th><th>Stock</th><th>Actions</th></tr></thead>
       <tbody id="productList"></tbody>
@@ -1121,6 +1122,17 @@ async function loadProducts() {
         '<button type="button" class="remove" onclick="deleteProduct(' + Number(p.id) + ')">Delete</button></td></tr>';
     }).join('');
 
+    const totalUnits = allProducts.reduce((sum, p) => sum + Number(p.stock || 0), 0);
+    const stockCostValue = allProducts.reduce((sum, p) =>
+      sum + Number(p.stock || 0) * Number(p.purchase_price || 0), 0);
+    const stockRetailValue = allProducts.reduce((sum, p) =>
+      sum + Number(p.stock || 0) * Number(p.selling_price || 0), 0);
+    el('inventorySummary').innerHTML =
+      '<strong>Inventory Summary</strong><br>' +
+      'Products: ' + allProducts.length +
+      ' | Total Units: ' + totalUnits.toFixed(2) +
+      '<br>Stock Purchase Value: ₹' + stockCostValue.toFixed(2) +
+      ' | Potential Sales Value: ₹' + stockRetailValue.toFixed(2);
     const alert = el('stockAlert');
     alert.textContent = 'Out of stock: ' + outOfStock.length +
       ' | Low stock (5 or less): ' + lowStock.length;
