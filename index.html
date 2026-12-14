@@ -245,6 +245,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <input id="profitEndDate" type="date">
     <button type="button" onclick="loadProfitLossReport()">View Profit & Loss</button>
     <button type="button" id="exportProfitLossCsv" style="margin:8px 0" disabled>Download Profit & Loss (CSV)</button>
+    <button type="button" id="printProfitLossReport" style="margin:8px 0;background:#555" onclick="printProfitLossReport()" disabled>Print Profit & Loss</button>
     <div id="profitLossResult" class="small">Select dates to view the report.</div>
   </section>
 
@@ -1470,6 +1471,27 @@ function setProfitDateDefaults() {
   el('profitEndDate').value = localDate;
 }
 
+function printProfitLossReport() {
+  const report = el('profitLossResult');
+  if (!report || !report.textContent.trim() || /Select dates|Calculating report|Could not load/i.test(report.textContent)) {
+    alert('First load a valid Profit & Loss report.');
+    return;
+  }
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    alert('Print window blocked. Allow pop-ups for RS MART and try again.');
+    return;
+  }
+  const content = report.cloneNode(true);
+  content.querySelectorAll('button').forEach(button => button.remove());
+  printWindow.document.open();
+  printWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>RS MART Profit & Loss</title><style>body{font:14px Arial,sans-serif;color:#222;padding:20px}h2{color:#d97706}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:8px;border:1px solid #ccc;text-align:left}.error{color:#b91c1c}.status{color:#16833b}@media print{body{padding:0}}</style></head><body><h2>RS MART - Profit & Loss Report</h2></body></html>');
+  printWindow.document.body.appendChild(content);
+  printWindow.document.close();
+  printWindow.focus();
+  setTimeout(() => { printWindow.print(); }, 300);
+}
+
 async function loadProfitLossReport() {
   const start = el('profitStartDate').value;
   const end = el('profitEndDate').value;
@@ -1493,6 +1515,7 @@ async function loadProfitLossReport() {
     if (expenseBreakdownError) throw expenseBreakdownError;
     const exportButton = el('exportProfitLossCsv');
     exportButton.disabled = false;
+    el('printProfitLossReport').disabled = false;
     exportButton.onclick = () => {
       const cell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
       const csvRows = [
