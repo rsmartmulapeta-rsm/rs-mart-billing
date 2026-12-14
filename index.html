@@ -1197,7 +1197,8 @@ async function showDailyReport() {
   const start = new Date(Date.UTC(indiaYear, indiaMonth - 1, indiaDay) - (5 * 60 + 30) * 60 * 1000);
   const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
 
-  const {data,error} = await db.from('sales')
+  try {
+    const {data,error} = await db.from('sales')
     .select('total,payment_method,created_at')
     .gte('created_at',start.toISOString())
     .lt('created_at',end.toISOString());
@@ -1238,6 +1239,9 @@ async function showDailyReport() {
       '<p>' + escapeHTML(method) + ' Collection: ₹' +
       paymentTotals[method].toFixed(2) + '</p>'
     ).join('')}`;
+  } catch (error) {
+    box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(error.message || 'Unable to load report.') + '</p>';
+  }
 }
 
 const reportButton = document.createElement('button');
