@@ -267,6 +267,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <select id="ledgerCustomer"><option value="">Select customer</option></select>
     <button type="button" onclick="loadCustomerLedger()">View Ledger</button>
     <button type="button" id="exportCustomerLedgerCsv" style="margin:8px 0">Download Customer Ledger (CSV)</button>
+    <button type="button" id="printCustomerLedgerButton" style="margin:8px 0" disabled onclick="printCustomerLedger()">Print Customer Ledger</button>
     <div id="customerLedger" class="small">Select a customer to view credit bills and payments.</div>
   </section>
 
@@ -1634,6 +1635,7 @@ async function loadCustomerLedger() {
     if (error) throw error;
     const rows = data || [];
     const exportButton = el('exportCustomerLedgerCsv');
+    el('printCustomerLedgerButton').disabled = !rows.length;
     exportButton.disabled = !rows.length;
     exportButton.onclick = () => {
       if (!rows.length) return;
@@ -1683,6 +1685,26 @@ async function loadCustomerLedger() {
   } catch (error) {
     el('customerLedger').textContent = 'Could not load customer ledger: ' + error.message;
   }
+}
+
+
+function printCustomerLedger() {
+  const ledger = el('customerLedger');
+  if (!ledger || !ledger.querySelector('table')) {
+    alert('Please load a customer ledger first.');
+    return;
+  }
+  const selectedCustomer = el('ledgerCustomer').selectedOptions[0];
+  const customerName = selectedCustomer ? selectedCustomer.textContent : 'Customer';
+  const printWindow = window.open('', '_blank', 'width=900,height=700');
+  if (!printWindow) {
+    alert('Please allow pop-ups to print the customer ledger.');
+    return;
+  }
+  printWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>RS Mart Customer Ledger</title><style>body{font-family:Arial,sans-serif;padding:20px;color:#111}h2{margin-bottom:4px}p{color:#555}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #bbb;padding:8px;text-align:left;font-size:12px}th{background:#f2f2f2}@media print{body{padding:0}}</style></head><body><h2>RS MART</h2><h3>Customer Ledger: ' + escapeHTML(customerName) + '</h3>' + ledger.innerHTML + '</body></html>');
+  printWindow.document.close();
+  printWindow.focus();
+  setTimeout(() => { printWindow.print(); }, 300);
 }
 
 async function saveCustomer() {
