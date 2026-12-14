@@ -74,8 +74,8 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   </form>
   <button id="forgotPasswordButton" type="button" onclick="requestRsMartPasswordReset()" style="width:100%;margin-top:8px;background:#555">Forgot Password? Send Recovery OTP</button>
   <form id="otpVerifyForm" style="display:none;margin-top:14px">
-    <label for="loginOtp">6-digit OTP</label>
-    <input id="loginOtp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="Enter Gmail OTP" required>
+    <label for="loginOtp">6- or 8-digit OTP</label>
+    <input id="loginOtp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" placeholder="Enter Gmail OTP" required>
     <button id="verifyOtpButton" type="submit" style="width:100%;margin-top:10px">Verify OTP & Login</button>
     <button id="resendOtpButton" type="button" style="width:100%;margin-top:8px;background:#1769aa">Resend OTP</button>
   </form>
@@ -85,10 +85,10 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 
 <section id="passwordResetScreen" class="card" style="display:none;max-width:420px;margin:12vh auto;padding:24px">
   <h2 style="text-align:center">Reset RS MART Password</h2>
-  <p class="small">Enter the 6-digit OTP sent to your Gmail. No reset link is needed.</p>
+  <p class="small">Enter the 6- or 8-digit OTP sent to your Gmail. No reset link is needed.</p>
   <form id="recoveryOtpForm">
     <label for="recoveryOtp">Gmail OTP</label>
-    <input id="recoveryOtp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="Enter 6-digit OTP" required>
+    <input id="recoveryOtp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" placeholder="Enter 6- or 8-digit OTP" required>
     <button id="verifyRecoveryOtpButton" type="submit" style="width:100%;margin-top:10px">Verify OTP</button>
   </form>
   <form id="passwordResetForm" style="display:none;margin-top:14px">
@@ -343,7 +343,7 @@ async function sendRsMartOtp(event) {
     document.getElementById('otpVerifyForm').style.display = 'block';
     document.getElementById('openGmailButton').style.display = 'block';
     message.className = 'status';
-    message.textContent = 'OTP sent to your Gmail. Tap “Open Gmail – Check OTP”, then enter the 6-digit code below. Also check Spam.';
+    message.textContent = 'OTP sent to your Gmail. Tap “Open Gmail – Check OTP”, then enter the 6- or 8-digit code below. Also check Spam.';
     document.getElementById('loginOtp').focus();
   } catch (error) {
     message.className = 'error';
@@ -354,7 +354,7 @@ async function sendRsMartOtp(event) {
       // verification form visible so the admin can use that existing code.
       document.getElementById('otpVerifyForm').style.display = 'block';
       document.getElementById('openGmailButton').style.display = 'block';
-      message.textContent = 'OTP email limit reached. Do not resend now. Check Gmail and Spam for the OTP already sent, then enter that 6-digit code below.';
+      message.textContent = 'OTP email limit reached. Do not resend now. Check Gmail and Spam for the OTP already sent, then enter that 6- or 8-digit code below.';
       button.disabled = true;
       if (resendButton) resendButton.disabled = true;
     } else {
@@ -376,7 +376,7 @@ async function verifyRsMartOtp(event) {
   const token = document.getElementById('loginOtp').value.trim();
   const message = document.getElementById('loginMessage');
   if (email !== RS_MART_ADMIN_EMAIL || !/^\d{6}$/.test(token)) {
-    message.textContent = 'Enter the authorized Gmail address and 6-digit OTP.';
+    message.textContent = 'Enter the authorized Gmail address and a 6- or 8-digit OTP.';
     return;
   }
   button.disabled = true;
@@ -412,7 +412,7 @@ async function requestRsMartPasswordReset() {
     document.getElementById('passwordResetForm').style.display = 'none';
     document.getElementById('openRecoveryGmailButton').style.display = 'block';
     document.getElementById('passwordResetMessage').className = 'status';
-    document.getElementById('passwordResetMessage').textContent = 'OTP sent. Open Gmail, enter the newest 6-digit OTP, and verify it.';
+    document.getElementById('passwordResetMessage').textContent = 'OTP sent. Open Gmail, enter the newest 6- or 8-digit OTP, and verify it.';
     document.getElementById('recoveryOtp').focus();
   } catch (error) {
     message.className = 'error';
@@ -430,7 +430,7 @@ async function verifyRsMartRecoveryOtp(event) {
   const message = document.getElementById('passwordResetMessage');
   if (email !== RS_MART_ADMIN_EMAIL || !/^\d{6}$/.test(token)) {
     message.className = 'error';
-    message.textContent = 'Enter the authorized Gmail address and valid 6-digit OTP.';
+    message.textContent = 'Enter the authorized Gmail address and a valid 6- or 8-digit OTP.';
     return;
   }
   button.disabled = true;
