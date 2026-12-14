@@ -121,7 +121,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <input id="purchase" type="number" min="0" step="0.01" placeholder="Purchase Price">
     <input id="mrp" type="number" min="0" step="0.01" placeholder="MRP">
     <input id="selling" type="number" min="0.01" step="0.01" placeholder="Selling Price">
-    <input id="stock" type="number" min="0" step="1" placeholder="Opening Stock">
+    <input id="stock" type="number" min="0" step="0.01" placeholder="Opening Stock">
     <button type="button" id="saveProductButton" onclick="saveProduct()">Save Product</button>
     <p id="productMessage"></p>
     <p class="small">Choose a category for every product.</p>
@@ -136,7 +136,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <input id="editPurchase" type="number" min="0" step="0.01" placeholder="Purchase Price">
     <input id="editMrp" type="number" min="0" step="0.01" placeholder="MRP">
     <input id="editSelling" type="number" min="0.01" step="0.01" placeholder="Selling Price">
-    <input id="editStock" type="number" min="0" step="1" placeholder="Current Stock">
+    <input id="editStock" type="number" min="0" step="0.01" placeholder="Current Stock">
     <div class="actions">
       <button type="button" id="updateProductButton" onclick="updateProduct()">Update Product</button>
       <button type="button" class="remove" onclick="cancelProductEdit()">Cancel</button>
@@ -243,7 +243,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <input id="product" list="productOptions" placeholder="Type/select product name">
     <datalist id="productOptions"></datalist>
     <input id="price" type="number" min="0.01" step="0.01" placeholder="Selling Price">
-    <input id="qty" type="number" min="1" step="1" value="1" placeholder="Quantity">
+    <input id="qty" type="number" min="0.01" step="0.01" value="1" placeholder="Quantity">
     <button type="button" onclick="addItem()">Add Product</button>
     <p id="message"></p>
   </section>
@@ -551,7 +551,7 @@ async function saveProduct() {
   if (!name || !isValidProductMoney(purchase, true) ||
       !isValidProductMoney(mrp, true) ||
       !isValidProductMoney(selling, false) ||
-      !Number.isInteger(stock) || stock < 0) {
+      !hasAtMostTwoDecimals(stock) || stock < 0) {
     setMessage('productMessage', 'Enter valid product details. Prices must have up to 2 decimal places.', true);
     return;
   }
@@ -744,7 +744,7 @@ async function updateProduct() {
   const categoryId = Number(el('editProductCategory').value) || null;
   if (!editingProductId || !name || !isValidProductMoney(purchase, true) ||
       !isValidProductMoney(mrp, true) || !isValidProductMoney(selling, false) ||
-      !Number.isInteger(stock) || stock < 0) {
+      !hasAtMostTwoDecimals(stock) || stock < 0) {
     setMessage('editProductMessage', 'Enter valid product details. Prices must have up to 2 decimal places.', true);
     return;
   }
@@ -878,8 +878,8 @@ async function restoreRsMartBackup() {
 async function adjustStock() {
   const button=el('adjustStockButton'), productId=Number(el('adjustProduct').value);
   const change=Number(el('adjustQuantity').value), reason=el('adjustReason').value.trim();
-  if(!Number.isInteger(productId)||productId<=0||!Number.isFinite(change)||!Number.isInteger(change)||change===0||reason.length<2){
-    setMessage('adjustStockMessage','Select product, enter a non-zero whole quantity (+/-), and reason.',true);return;
+  if(!Number.isInteger(productId)||productId<=0||!Number.isFinite(change)||!hasAtMostTwoDecimals(change)||change===0||reason.length<2){
+    setMessage('adjustStockMessage','Select product, enter a non-zero quantity (+/-) with up to 2 decimals, and reason.',true);return;
   }
   button.disabled=true;setMessage('adjustStockMessage','Saving stock adjustment...',false);
   try{
@@ -1015,7 +1015,7 @@ function addItem() {
   }
   if (!Number.isFinite(price) || price <= 0 ||
       Math.abs(price * 100 - Math.round(price * 100)) > 1e-7 ||
-      !Number.isInteger(qty) || qty <= 0) {
+      !hasAtMostTwoDecimals(qty) || qty <= 0) {
     setMessage('message', 'Enter a valid price and whole-number quantity.', true);
     return;
   }
