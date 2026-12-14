@@ -913,7 +913,7 @@ async function processSalesReturn() {
   // Return quantities may be fractional (for weighed or partial items).
   // The database column and return RPC both use numeric quantities.
   if(!Number.isInteger(saleItemId)||saleItemId<=0||!Number.isFinite(qty)||qty<=0||
-     Math.round(qty*100)!==qty*100||qty>remaining+0.000001){
+     !hasAtMostTwoDecimals(qty)||qty>remaining+0.000001){
     setMessage('returnMessage','Select sold item and enter a valid quantity (up to 2 decimal places) within the remaining return quantity.',true);return;
   }
   if(!confirm('Confirm return of '+qty+' item(s)? Stock will be increased.'))return;
