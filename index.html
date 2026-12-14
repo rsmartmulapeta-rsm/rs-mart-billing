@@ -1596,7 +1596,9 @@ async function showSalesHistory() {
   const byBill = {};
   (items || []).forEach(i => { if (!byBill[i.sale_id]) byBill[i.sale_id] = []; byBill[i.sale_id].push(i); });
 
-  box.innerHTML = '<h2>RS MART - Sales History</h2><p class="small">Latest 100 bills.</p>';
+  box.innerHTML = '<h2>RS MART - Sales History</h2><p class="small">Latest 100 bills. Search by bill number, payment method, date or amount.</p>' +
+    '<input id="salesHistorySearch" type="search" placeholder="Search bill number / payment / date / amount" style="width:100%;padding:10px;margin:8px 0">' +
+    '<p id="salesHistoryCount" class="small" aria-live="polite"></p>';
   bills.forEach(bill => {
     const rows = byBill[bill.id] || [];
     const card = document.createElement('section');
@@ -1628,6 +1630,21 @@ async function showSalesHistory() {
     card.querySelector('.reprintBtn').addEventListener('click', () => reprintHistoryBill(bill, rows, names));
     box.appendChild(card);
   });
+  const search = document.getElementById('salesHistorySearch');
+  const updateHistoryFilter = () => {
+    const query = search.value.trim().toLowerCase();
+    const cards = Array.from(box.querySelectorAll('section'));
+    let shown = 0;
+    cards.forEach(card => {
+      const matches = !query || card.textContent.toLowerCase().includes(query);
+      card.hidden = !matches;
+      if (matches) shown++;
+    });
+    document.getElementById('salesHistoryCount').textContent =
+      shown + ' of ' + cards.length + ' bills shown.';
+  };
+  search.addEventListener('input', updateHistoryFilter);
+  updateHistoryFilter();
 }
 
 function reprintHistoryBill(bill, items, names) {
