@@ -1497,11 +1497,15 @@ db.auth.getSession().then(({data,error}) => {
 }).catch(error => showLogin('Could not check login: ' + error.message));
 
 db.auth.onAuthStateChange((event, session) => {
-  if (event === 'SIGNED_OUT') {
+  if (event === 'PASSWORD_RECOVERY') {
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('passwordResetScreen').style.display = 'block';
+    document.getElementById('passwordResetMessage').textContent = 'Enter and save your new password.';
+  } else if (event === 'SIGNED_OUT') {
     appStarted = false;
     showLogin('You have been signed out.');
   } else if (event === 'SIGNED_IN' && session) {
-    startAuthenticatedApp(session.user);
+    if (!window.location.hash.includes('type=recovery')) startAuthenticatedApp(session.user);
   }
 });
 
