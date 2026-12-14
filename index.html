@@ -207,7 +207,15 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 
   <section class="card no-print" id="expenseSection">
     <h2>Expense Management</h2>
-    <input id="expenseDescription" type="text" maxlength="120" placeholder="Expense Description (Rent, Current Bill, etc.)">
+    <select id="expenseCategory">
+      <option value="">Select Expense Category</option>
+      <option value="Rent">Rent</option>
+      <option value="Electricity">Electricity</option>
+      <option value="Staff Salary">Staff Salary</option>
+      <option value="Transport">Transport</option>
+      <option value="Other Expenses">Other Expenses</option>
+    </select>
+    <input id="expenseDescription" type="text" maxlength="120" placeholder="Expense Description">
     <input id="expenseAmount" type="number" min="0.01" step="0.01" placeholder="Expense Amount (₹)">
     <button type="button" id="saveExpenseButton" onclick="recordExpense()">Save Expense</button>
     <p id="expenseMessage"></p>
@@ -728,21 +736,24 @@ async function loadPurchaseHistory() {
 
 async function recordExpense() {
   const button = el('saveExpenseButton');
+  const category = el('expenseCategory').value;
   const description = el('expenseDescription').value.trim();
   const amount = Number(el('expenseAmount').value);
-  if (!description || !Number.isFinite(amount) || amount <= 0) {
-    setMessage('expenseMessage', 'Enter expense description and a valid amount.', true);
+  if (!category || !description || !Number.isFinite(amount) || amount <= 0) {
+    setMessage('expenseMessage', 'Select a category, enter description and a valid amount.', true);
     return;
   }
   button.disabled = true;
   setMessage('expenseMessage', 'Saving expense...', false);
   try {
     const { data, error } = await db.rpc('record_expense', {
+      p_category: category,
       p_description: description,
       p_amount: amount
     });
     if (error) throw error;
     setMessage('expenseMessage', 'Expense saved successfully. ID: ' + data, false);
+    el('expenseCategory').value = '';
     el('expenseDescription').value = '';
     el('expenseAmount').value = '';
     await loadExpenseHistory();
@@ -755,13 +766,13 @@ async function recordExpense() {
 
 async function loadExpenseHistory() {
   try {
-    const { data, error } = await db.rpc('get_recent_expenses', { p_limit: 10 });
+    const { data, error } = await db.rpc('get_recent_expenses_with_category', { p_limit: 10 });
     if (error) throw error;
     const rows = data || [];
     el('expenseHistory').innerHTML = !rows.length ? 'No expenses recorded yet.' :
-      '<table><thead><tr><th>Date</th><th>Description</th><th>Amount</th></tr></thead><tbody>' +
+      '<table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th></tr></thead><tbody>' +
       rows.map(e => '<tr><td>' + formatIndiaDateTime(e.created_at) +
-        '</td><td>' + escapeHTML(e.description) + '</td><td>₹' +
+        '</td><td>' + escapeHTML(e.category) + '</td><td>' + escapeHTML(e.description) + '</td><td>₹' +
         Number(e.amount).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
   } catch (error) {
     el('expenseHistory').textContent = 'Could not load expenses: ' + error.message;
