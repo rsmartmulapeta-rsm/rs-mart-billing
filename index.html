@@ -189,6 +189,9 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <button type="button" id="processReturnButton" onclick="processSalesReturn()">Process Return & Add Stock</button>
     <p id="returnMessage" class="small"></p>
     <div id="returnHistory" class="small">Select a sold item to process a return.</div>
+    <h3>Recent Sales Return History</h3>
+    <button type="button" id="exportSalesReturnsCsv" style="margin:8px 0">Download Sales Returns (CSV)</button>
+    <div id="salesReturnHistory" class="small">Sales return history loads here.</div>
   </section>
 
   <section class="card no-print" id="barcodeLabelSection">
@@ -338,6 +341,7 @@ function startCrossDeviceSync() {
     if (!document.body.classList.contains('authenticated') || document.hidden) return;
     loadProducts();
     loadStockAdjustmentHistory();
+    loadSalesReturnHistory();
     loadPurchaseHistory();
     loadExpenseHistory();
     loadReturnableItems();
@@ -1173,6 +1177,58 @@ async function loadReturnableItems() {
   }catch(error){el('returnHistory').textContent='Could not load returnable items: '+error.message;}
 }
 
+async function loadSalesReturnHistory() {
+  try {
+    const { data, error } = await db.from('sales_returns')
+      .select('id,sale_id,product_id,quantity,unit_price,total,note,created_at')
+      .order('created_at', { ascending: false }).limit(50);
+    if (error) throw error;
+    const rows = data || [];
+    const saleIds = [...new Set(rows.map(r => r.sale_id).filter(Boolean))];
+    let billsById = {};
+    if (saleIds.length) {
+      const result = await db.from('sales').select('id,bill_number').in('id', saleIds);
+      if (result.error) throw result.error;
+      billsById = Object.fromEntries((result.data || []).map(b => [String(b.id), b.bill_number]));
+    }
+    const productName = id => {
+      const p = allProducts.find(item => Number(item.id) === Number(id));
+      return p ? p.name : 'Product #' + id;
+    };
+    el('salesReturnHistory').innerHTML = !rows.length ? 'No sales returns recorded yet.' :
+      '<table><thead><tr><th>Date</th><th>Bill</th><th>Product</th><th>Qty</th><th>Rate</th><th>Total</th><th>Reason</th></tr></thead><tbody>' +
+      rows.map(r => '<tr><td>' + formatIndiaDateTime(r.created_at) + '</td><td>' +
+        escapeHTML(billsById[String(r.sale_id)] || String(r.sale_id || '')) + '</td><td>' +
+        escapeHTML(productName(r.product_id)) + '</td><td>' + Number(r.quantity) +
+        '</td><td>₹' + Number(r.unit_price).toFixed(2) + '</td><td>₹' +
+        Number(r.total).toFixed(2) + '</td><td>' + escapeHTML(r.note || '') + '</td></tr>').join('') +
+      '</tbody></table><p class="small">Showing latest ' + rows.length + ' returns.</p>';
+    const button = el('exportSalesReturnsCsv');
+    button.disabled = !rows.length;
+    button.onclick = () => {
+      if (!rows.length) return;
+      const cell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const csvRows = [
+        ['Date', 'Bill Number', 'Product', 'Quantity', 'Unit Price', 'Total', 'Reason'],
+        ...rows.map(r => [r.created_at || '', billsById[String(r.sale_id)] || r.sale_id || '',
+          productName(r.product_id), r.quantity, r.unit_price, r.total, r.note || ''])
+      ];
+      const csv = '\uFEFF' + csvRows.map(row => row.map(cell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Sales-Returns.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    };
+  } catch (error) {
+    el('salesReturnHistory').textContent = 'Could not load sales return history: ' + error.message;
+  }
+}
+
 async function processSalesReturn() {
   const button=el('processReturnButton'), saleItemId=Number(el('returnSaleItem').value);
   const qty=Number(el('returnQuantity').value), note=el('returnNote').value.trim();
@@ -1193,7 +1249,7 @@ async function processSalesReturn() {
     if(error)throw error;
     el('returnQuantity').value='';el('returnNote').value='';
     setMessage('returnMessage','Sales return saved. Stock updated. Return ID: '+data,false);
-    await loadProducts();await loadReturnableItems();await loadCustomers();
+    await loadProducts();await loadReturnableItems();await loadCustomers();await loadSalesReturnHistory();
   }catch(error){setMessage('returnMessage','Return failed: '+error.message,true);}
   finally{button.disabled=false;}
 }
@@ -1699,6 +1755,7 @@ async function initRsMartApp() {
   setProfitDateDefaults();
   await loadProducts();
   loadStockAdjustmentHistory();
+  loadSalesReturnHistory();
   loadCustomers();
   loadReturnableItems();
   loadPurchaseHistory();
