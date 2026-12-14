@@ -1312,9 +1312,10 @@ async function showDailyReport() {
     <p><strong>Net Sales minus Expenses: ₹${(total - dailyExpenses).toFixed(2)}</strong></p>
     <p class="small">This is sales less recorded expenses, not accounting net profit.</p>
     <hr>
-    <h3>Payment-wise Collection</h3>
+    <h3>Payment-wise Net Sales</h3>
+    <p class="small">Today's returns are deducted from the original bill's payment method. A payment method can show a negative amount when today's returns exceed today's sales for that method.</p>
     ${paymentMethods.map(method =>
-      '<p>' + escapeHTML(method) + ' Collection: ₹' +
+      '<p>' + escapeHTML(method) + ' Net Sales: ₹' +
       paymentTotals[method].toFixed(2) + '</p>'
     ).join('')}`;
   } catch (error) {
