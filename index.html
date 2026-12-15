@@ -618,7 +618,7 @@ function downloadStockReorderList() {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
   setMessage('listMessage', items.length + ' low/out-of-stock product(s) exported.', false);
 }
 
@@ -648,7 +648,7 @@ function downloadAllProductsCsv() {
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
   setMessage('listMessage', allProducts.length + ' product(s) exported successfully.', false);
 }
 
@@ -866,7 +866,7 @@ async function loadPurchaseHistory() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
       setMessage('purchaseMessage', 'Purchase history CSV downloaded.', false);
     };
   } catch (error) {
@@ -935,7 +935,7 @@ async function loadExpenseHistory() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
       setMessage('expenseMessage', 'Expense history CSV downloaded.', false);
     };
   } catch (error) {
@@ -1177,7 +1177,7 @@ async function loadStockAdjustmentHistory() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     };
   } catch (error) {
     el('stockAdjustmentHistory').textContent = 'Could not load stock adjustment history: ' + error.message;
@@ -1242,7 +1242,7 @@ async function loadSalesReturnHistory() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     };
   } catch (error) {
     el('salesReturnHistory').textContent = 'Could not load sales return history: ' + error.message;
@@ -1592,7 +1592,7 @@ async function loadProfitLossReport() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     };
     const money = n => '₹' + Number(n || 0).toFixed(2);
     const uncosted = Number(r.uncosted_sale_items || 0);
@@ -1653,7 +1653,7 @@ async function loadCustomers() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     });
     const customerSearch = el('customerBalanceSearch');
     customerSearch.addEventListener('input', () => {
@@ -1713,7 +1713,7 @@ async function loadCustomerLedger() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
     };
     if (!rows.length) {
       el('customerLedger').textContent = 'No credit bills or payments recorded for this customer.';
@@ -2013,7 +2013,7 @@ async function showSalesHistory() {
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   });
   bills.forEach(bill => {
     const rows = byBill[bill.id] || [];
