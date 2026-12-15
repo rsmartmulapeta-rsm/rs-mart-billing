@@ -321,7 +321,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     </div>
     <select id="billCustomer"><option value="">Select customer for credit bill</option></select>
     <div class="actions no-print">
-      <button type="button" onclick="printBill()">Print Bill</button>
+      <button type="button" id="printBillButton" onclick="printBill()">Print Bill</button>
       <button type="button" id="saveBillButton" onclick="saveBill()">Save Bill</button>
       <button type="button" onclick="newBill()">New Bill</button>
     </div>
@@ -1461,26 +1461,46 @@ function updateSplitPaymentFields() {
   el('splitPaymentFields').style.display = split ? 'block' : 'none';
   el('billCustomer').style.display = el('payment').value === 'Customer Credit' ? 'block' : 'none';
 }
-function printBill() {
+let billPrintInProgress = false;
+async function printBill() {
+  if (billPrintInProgress) return;
   if (!cart.length) {
     alert('Add products first.');
     return;
   }
-  const subtotal = getBillSubtotal();
-  const discount = getBillDiscount();
-  if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
-    alert('Enter a valid discount not greater than the bill subtotal before printing.');
-    return;
+  billPrintInProgress = true;
+  const printButton = el('printBillButton');
+  if (printButton) printButton.disabled = true;
+  try {
+    const saved = await saveBill({ keepCartForPrint: true });
+    if (!saved) return;
+    el('receiptPrintDate').textContent = 'Date: ' + new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short'
+    }).format(new Date());
+    const method = el('payment').value;
+    const cash = Number(el('cashPaymentAmount').value || 0);
+    const upi = Number(el('upiPaymentAmount').value || 0);
+    el('receiptPrintPayment').textContent = 'Payment: ' + method +
+      (method === 'Cash + PhonePe' ? ' (Cash ₹' + cash.toFixed(2) + ' + PhonePe ₹' + upi.toFixed(2) + ')' : '');
+    const finishPrintedBill = () => {
+      window.removeEventListener('afterprint', finishPrintedBill);
+      cart = [];
+      render();
+      el('payment').value = 'Cash';
+      el('cashPaymentAmount').value = '';
+      el('upiPaymentAmount').value = '';
+      updateSplitPaymentFields();
+      billPrintInProgress = false;
+      if (printButton) printButton.disabled = false;
+      setMessage('paymentStatus', 'Bill saved and print process completed.', false);
+    };
+    window.addEventListener('afterprint', finishPrintedBill);
+    window.print();
+  } catch (error) {
+    billPrintInProgress = false;
+    if (printButton) printButton.disabled = false;
+    setMessage('paymentStatus', 'Bill print failed: ' + error.message, true);
   }
-  el('receiptPrintDate').textContent = 'Date: ' + new Intl.DateTimeFormat('en-IN', {
-    timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short'
-  }).format(new Date());
-  const method = el('payment').value;
-  const cash = Number(el('cashPaymentAmount').value || 0);
-  const upi = Number(el('upiPaymentAmount').value || 0);
-  el('receiptPrintPayment').textContent = 'Payment: ' + method +
-    (method === 'Cash + PhonePe' ? ' (Cash ₹' + cash.toFixed(2) + ' + PhonePe ₹' + upi.toFixed(2) + ')' : '');
-  window.print();
 }
 
 function setProfitDateDefaults() {
@@ -1757,10 +1777,10 @@ async function receiveCustomerPayment() {
   finally{button.disabled=false;}
 }
 
-async function saveBill() {
+async function saveBill(options = {}) {
   if (!cart.length) {
     setMessage('paymentStatus', 'Add products before saving the bill.', true);
-    return;
+    return false;
   }
 
   const button = el('saveBillButton');
@@ -1774,13 +1794,13 @@ async function saveBill() {
       (!Number.isInteger(customerId) || customerId <= 0)) {
     setMessage('paymentStatus', 'Select a customer before saving a credit bill.', true);
     el('billCustomer').focus();
-    return;
+    return false;
   }
   const subtotal = getBillSubtotal();
   const discount = getBillDiscount();
   if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
     setMessage('paymentStatus', 'Enter a valid discount not greater than the bill subtotal.', true);
-    return;
+    return false;
   }
   const total = Math.round((subtotal - discount) * 100) / 100;
   if (paymentMethod === 'Cash + PhonePe' &&
@@ -1789,7 +1809,7 @@ async function saveBill() {
        Math.abs(cashAmount + upiAmount - total) > 0.01 ||
        (cashAmount === 0 && upiAmount === 0))) {
     setMessage('paymentStatus', 'Cash + PhonePe amounts must add up to ₹' + total.toFixed(2), true);
-    return;
+    return false;
   }
   const items = cart.map(item => ({
     product_id: item.product_id,
@@ -1815,15 +1835,19 @@ async function saveBill() {
     if (error) throw error;
 
     setMessage('paymentStatus', 'Bill saved successfully. Sale ID: ' + data, false);
-    cart = [];
-    render();
-    el('payment').value = 'Cash';
-    el('cashPaymentAmount').value = '';
-    el('upiPaymentAmount').value = '';
-    updateSplitPaymentFields();
+    if (!options.keepCartForPrint) {
+      cart = [];
+      render();
+      el('payment').value = 'Cash';
+      el('cashPaymentAmount').value = '';
+      el('upiPaymentAmount').value = '';
+      updateSplitPaymentFields();
+    }
     await loadProducts();
+    return true;
   } catch (error) {
     setMessage('paymentStatus', 'Bill save failed: ' + error.message, true);
+    return false;
   } finally {
     button.disabled = false;
   }
