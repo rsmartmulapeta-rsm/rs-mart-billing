@@ -295,7 +295,8 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
       <tbody id="items"></tbody>
     </table>
     <div class="bill-summary">
-      <p id="productSavingsRow" style="color:#16833b;font-weight:bold">Product Discount / Customer Savings: ₹<span id="productSavingsDisplay">0.00</span></p>
+      <p id="productSavingsRow" style="color:#16833b;font-weight:bold">Product Discount: ₹<span id="productSavingsDisplay">0.00</span></p>
+      <p id="totalSavingsRow" style="color:#16833b;font-weight:bold">Total Customer Savings: ₹<span id="totalSavingsDisplay">0.00</span></p>
       <p>Subtotal: ₹<span id="subtotal">0.00</span></p>
       <label class="no-print" for="billDiscount">Discount (₹)</label>
       <input class="no-print" id="billDiscount" type="number" min="0" step="0.01" value="0" placeholder="Discount amount" oninput="render()">
@@ -1451,6 +1452,8 @@ function render() {
     sum + Math.max(0, Number(item.mrp || 0) - item.price) * item.qty, 0);
   const savingsRow = el('productSavingsRow');
   if (savingsRow) el('productSavingsDisplay').textContent = productSavings.toFixed(2);
+  const totalSavings = productSavings + (Number.isFinite(discount) ? discount : 0);
+  if (el('totalSavingsDisplay')) el('totalSavingsDisplay').textContent = totalSavings.toFixed(2);
   el('subtotal').textContent = subtotal.toFixed(2);
   el('discountDisplay').textContent = Number.isFinite(discount) ? discount.toFixed(2) : 'Invalid';
   el('total').textContent = Number.isFinite(discount) && discount <= subtotal
