@@ -297,9 +297,6 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <div class="bill-summary">
       <p id="productSavingsRow" style="color:#16833b;font-weight:bold">Product Discount: ₹<span id="productSavingsDisplay">0.00</span></p>
       <p>Subtotal: ₹<span id="subtotal">0.00</span></p>
-      <label class="no-print" for="billDiscount">Bill Discount (₹)</label>
-      <input class="no-print" id="billDiscount" type="number" min="0" step="0.01" value="0" placeholder="Bill discount amount" oninput="render()">
-      <p id="receiptDiscountRow">Bill Discount: ₹<span id="discountDisplay">0.00</span></p>
       <p class="total">Net Total: ₹<span id="total">0.00</span></p>
       <p id="totalSavingsRow" style="color:#16833b;font-weight:900;font-size:14px;border-top:2px solid #16833b;padding-top:7px">CUSTOMER SAVINGS: ₹<strong id="totalSavingsDisplay">0.00</strong></p>
     </div>
@@ -1418,12 +1415,7 @@ function getBillSubtotal() {
 }
 
 function getBillDiscount() {
-  const raw = el('billDiscount').value;
-  if (raw.trim() === '') return NaN;
-  const discount = Number(raw);
-  if (!Number.isFinite(discount) || discount < 0 ||
-      Math.abs(discount * 100 - Math.round(discount * 100)) > 1e-7) return NaN;
-  return Math.round(discount * 100) / 100;
+  return 0;
 }
 
 function getBillTotal() {
@@ -1452,10 +1444,9 @@ function render() {
     sum + Math.max(0, Number(item.mrp || 0) - item.price) * item.qty, 0);
   const savingsRow = el('productSavingsRow');
   if (savingsRow) el('productSavingsDisplay').textContent = productSavings.toFixed(2);
-  const totalSavings = productSavings + (Number.isFinite(discount) ? discount : 0);
+  const totalSavings = productSavings;
   if (el('totalSavingsDisplay')) el('totalSavingsDisplay').textContent = totalSavings.toFixed(2);
   el('subtotal').textContent = subtotal.toFixed(2);
-  el('discountDisplay').textContent = Number.isFinite(discount) ? discount.toFixed(2) : 'Invalid';
   el('total').textContent = Number.isFinite(discount) && discount <= subtotal
     ? (subtotal - discount).toFixed(2) : '—';
 }
@@ -1479,7 +1470,6 @@ function printBill() {
   const discount = getBillDiscount();
   if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
     alert('Enter a valid discount not greater than the bill subtotal before printing.');
-    el('billDiscount').focus();
     return;
   }
   el('receiptPrintDate').textContent = 'Date: ' + new Intl.DateTimeFormat('en-IN', {
@@ -1790,7 +1780,6 @@ async function saveBill() {
   const discount = getBillDiscount();
   if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
     setMessage('paymentStatus', 'Enter a valid discount not greater than the bill subtotal.', true);
-    el('billDiscount').focus();
     return;
   }
   const total = Math.round((subtotal - discount) * 100) / 100;
@@ -1827,7 +1816,6 @@ async function saveBill() {
 
     setMessage('paymentStatus', 'Bill saved successfully. Sale ID: ' + data, false);
     cart = [];
-    el('billDiscount').value = '0';
     render();
     el('payment').value = 'Cash';
     el('cashPaymentAmount').value = '';
@@ -1846,7 +1834,6 @@ function newBill() {
     return;
   }
   cart = [];
-  el('billDiscount').value = '0';
   render();
   el('payment').value = 'Cash';
   el('cashPaymentAmount').value = '';
