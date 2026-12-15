@@ -1487,7 +1487,10 @@ async function printBill() {
     const upi = Number(el('upiPaymentAmount').value || 0);
     el('receiptPrintPayment').textContent = 'Payment: ' + method +
       (method === 'Cash + PhonePe' ? ' (Cash ₹' + cash.toFixed(2) + ' + PhonePe ₹' + upi.toFixed(2) + ')' : '');
+    let printFinished = false;
     const finishPrintedBill = () => {
+      if (printFinished) return;
+      printFinished = true;
       window.removeEventListener('afterprint', finishPrintedBill);
       cart = [];
       render();
@@ -1497,7 +1500,8 @@ async function printBill() {
       updateSplitPaymentFields();
       billPrintInProgress = false;
       if (printButton) printButton.disabled = false;
-      setMessage('paymentStatus', 'Bill saved and print process completed.', false);
+      setMessage('paymentStatus', 'Bill saved successfully. Print dialog closed.', false);
+      if (document.getElementById('salesHistoryBox')) showSalesHistory();
     };
     window.addEventListener('afterprint', finishPrintedBill);
     window.print();
@@ -1849,6 +1853,8 @@ async function saveBill(options = {}) {
       updateSplitPaymentFields();
     }
     await loadProducts();
+    // Keep an already-open Sales History panel in sync immediately after a save.
+    if (document.getElementById('salesHistoryBox')) await showSalesHistory();
     return true;
   } catch (error) {
     setMessage('paymentStatus', 'Bill save failed: ' + error.message, true);
