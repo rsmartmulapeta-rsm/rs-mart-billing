@@ -1951,6 +1951,13 @@ el('product').addEventListener('input', function() {
   barcodeScanTimer = setTimeout(() => addScannedBarcodeIfMatched(input), 500);
 });
 </script><script>
+let salesHistoryOffset = 0;
+let salesHistoryAllBills = [];
+let salesHistoryAllItems = [];
+let salesHistoryProductNames = {};
+let salesHistoryLoading = false;
+let salesHistoryHasMore = true;
+
 async function showSalesHistory() {
   let box = document.getElementById('salesHistoryBox');
   if (!box) {
@@ -1959,38 +1966,29 @@ async function showSalesHistory() {
     box.style.cssText = 'background:white;padding:15px;margin:15px;border-radius:10px';
     document.body.appendChild(box);
   }
-  box.innerHTML = '<h2>RS MART - Sales History</h2><p>Loading bills...</p>';
-  try {
-  const { data: bills, error } = await db.from('sales').select('*').order('created_at', { ascending: false }).limit(100);
-  if (error) { box.innerHTML = '<h2>Sales History</h2><p class="error">' + escapeHTML(error.message) + '</p>'; return; }
-  if (!bills || !bills.length) { box.innerHTML = '<h2>RS MART - Sales History</h2><p>No bills found.</p>'; return; }
-
-  const ids = bills.map(b => b.id);
-  const { data: items, error: itemError } = await db.from('sale_items')
-    .select('id,sale_id,product_id,quantity,selling_price,total').in('sale_id', ids);
-  if (itemError) { box.innerHTML = '<h2>Sales History</h2><p class="error">' + escapeHTML(itemError.message) + '</p>'; return; }
-  const productIds = [...new Set((items || []).map(i => i.product_id).filter(Boolean))];
-  let products = [];
-  if (productIds.length) {
-    const result = await db.from('products').select('id,name').in('id', productIds);
-    if (result.error) { box.innerHTML = '<h2>Sales History</h2><p class="error">' + escapeHTML(result.error.message) + '</p>'; return; }
-    products = result.data || [];
-  }
-  const names = Object.fromEntries(products.map(p => [p.id, p.name]));
-  const byBill = {};
-  (items || []).forEach(i => { if (!byBill[i.sale_id]) byBill[i.sale_id] = []; byBill[i.sale_id].push(i); });
-
-  box.innerHTML = '<h2>RS MART - Sales History</h2><p class="small">Latest 100 bills. Search by bill number, payment method, date or amount.</p>' +
+  salesHistoryOffset = 0;
+  salesHistoryAllBills = [];
+  salesHistoryAllItems = [];
+  salesHistoryProductNames = {};
+  salesHistoryLoading = false;
+  salesHistoryHasMore = true;
+  box.innerHTML =
+    '<h2>RS MART - Sales History</h2>' +
+    '<p class="small">Search loaded bills. Select Load Older Bills to view earlier records.</p>' +
     '<button type="button" id="exportSalesHistoryCsv" style="margin:8px 0">Download Sales History (CSV)</button>' +
     '<input id="salesHistorySearch" type="search" placeholder="Search bill number / payment / date / amount" style="width:100%;padding:10px;margin:8px 0">' +
-    '<p id="salesHistoryCount" class="small" aria-live="polite"></p>';
+    '<p id="salesHistoryCount" class="small" aria-live="polite">Loading bills...</p>' +
+    '<p id="salesHistoryLoadError" class="error" aria-live="polite"></p>' +
+    '<div id="salesHistoryCards"></div>' +
+    '<button type="button" id="loadOlderSalesBills" style="margin:10px 0;background:#1769aa">Load Older Bills</button>';
+
   document.getElementById('exportSalesHistoryCsv').addEventListener('click', () => {
     const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
     const header = ['Bill Number','Date','Payment Method','Cash Amount','PhonePe / UPI Amount','Subtotal','Discount','Net Total','Items'];
-    const dataRows = bills.map(bill => {
-      const billItems = byBill[bill.id] || [];
+    const dataRows = salesHistoryAllBills.map(bill => {
+      const billItems = salesHistoryAllItems.filter(item => item.sale_id === bill.id);
       const itemSummary = billItems.map(item =>
-        (names[item.product_id] || 'Product') + ' x ' + Number(item.quantity || 0)
+        (salesHistoryProductNames[item.product_id] || 'Product') + ' x ' + Number(item.quantity || 0)
       ).join('; ');
       return [
         bill.bill_number || ('Bill #' + bill.id),
@@ -2009,63 +2007,127 @@ async function showSalesHistory() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'RS-Mart-Sales-History-Latest-100.csv';
+    link.download = 'RS-Mart-Sales-History.csv';
     document.body.appendChild(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   });
-  bills.forEach(bill => {
-    const rows = byBill[bill.id] || [];
-    const card = document.createElement('section');
-    card.style.cssText = 'border:1px solid #ccc;padding:12px;margin:10px 0;border-radius:8px';
-    card.innerHTML = '<b>' + escapeHTML(bill.bill_number || ('Bill #' + bill.id)) + '</b><br>Date: ' +
-      escapeHTML(formatIndiaDateTime(bill.created_at)) + '<br>Payment: ' +
-      escapeHTML(bill.payment_method || '-') + '<br>Subtotal: ₹' + Number(bill.subtotal || bill.total || 0).toFixed(2) +
-      '<br>Discount: ₹' + Number(bill.discount || 0).toFixed(2) +
-      '<br>Net Total: ₹' + Number(bill.total || 0).toFixed(2) +
-      '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
-      '<button type="button" class="detailsBtn">View Details</button>' +
-      '<button type="button" class="reprintBtn" style="background:#16833b;color:white">Reprint Bill</button></div>' +
-      '<div class="detailsBox" style="display:none;margin-top:10px"></div>';
-    const details = card.querySelector('.detailsBox');
-    const detailsBtn = card.querySelector('.detailsBtn');
-    detailsBtn.addEventListener('click', () => {
-      const open = details.style.display === 'none';
-      details.style.display = open ? 'block' : 'none';
-      detailsBtn.textContent = open ? 'Hide Details' : 'View Details';
-      if (open && !details.dataset.loaded) {
-        details.dataset.loaded = '1';
-        details.innerHTML = rows.length ? '<table style="width:100%"><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr>' +
-          rows.map(i => '<tr><td>' + escapeHTML(names[i.product_id] || 'Product') + '</td><td>' +
-          Number(i.quantity || 0) + '</td><td>₹' + Number(i.selling_price || 0).toFixed(2) +
-          '</td><td>₹' + Number(i.total || 0).toFixed(2) + '</td></tr>').join('') + '</table>' :
-          '<p class="small">No item details available.</p>';
-      }
-    });
-    card.querySelector('.reprintBtn').addEventListener('click', () => reprintHistoryBill(bill, rows, names));
-    box.appendChild(card);
-  });
+
+  document.getElementById('salesHistorySearch').addEventListener('input', updateSalesHistoryFilter);
+  document.getElementById('loadOlderSalesBills').addEventListener('click', loadMoreSalesHistory);
+  await loadMoreSalesHistory();
+}
+
+function updateSalesHistoryFilter() {
+  const box = document.getElementById('salesHistoryBox');
+  if (!box) return;
   const search = document.getElementById('salesHistorySearch');
-  const updateHistoryFilter = () => {
-    const query = search.value.trim().toLowerCase();
-    const cards = Array.from(box.querySelectorAll('section'));
-    let shown = 0;
-    cards.forEach(card => {
-      const matches = !query || card.textContent.toLowerCase().includes(query);
-      card.hidden = !matches;
-      if (matches) shown++;
+  const query = search ? search.value.trim().toLowerCase() : '';
+  const cards = Array.from(box.querySelectorAll('.sales-history-card'));
+  let shown = 0;
+  cards.forEach(card => {
+    const matches = !query || card.textContent.toLowerCase().includes(query);
+    card.hidden = !matches;
+    if (matches) shown++;
+  });
+  const count = document.getElementById('salesHistoryCount');
+  if (count) count.textContent = shown + ' of ' + cards.length + ' loaded bills shown.';
+}
+
+async function loadMoreSalesHistory() {
+  if (salesHistoryLoading || !salesHistoryHasMore) return;
+  const box = document.getElementById('salesHistoryBox');
+  const cardsBox = document.getElementById('salesHistoryCards');
+  const button = document.getElementById('loadOlderSalesBills');
+  const status = document.getElementById('salesHistoryLoadError');
+  if (!box || !cardsBox || !button) return;
+
+  salesHistoryLoading = true;
+  button.disabled = true;
+  button.textContent = 'Loading...';
+  if (status) status.textContent = '';
+  try {
+    const pageSize = 100;
+    const { data: bills, error } = await db.from('sales').select('*')
+      .order('created_at', { ascending: false })
+      .range(salesHistoryOffset, salesHistoryOffset + pageSize - 1);
+    if (error) throw error;
+    const pageBills = bills || [];
+    if (!pageBills.length) {
+      salesHistoryHasMore = false;
+      button.hidden = true;
+      if (!salesHistoryAllBills.length) {
+        cardsBox.innerHTML = '<p>No bills found.</p>';
+        const count = document.getElementById('salesHistoryCount');
+        if (count) count.textContent = '0 bills found.';
+      }
+      return;
+    }
+
+    const ids = pageBills.map(bill => bill.id);
+    const { data: items, error: itemError } = await db.from('sale_items')
+      .select('id,sale_id,product_id,quantity,selling_price,total').in('sale_id', ids);
+    if (itemError) throw itemError;
+    const pageItems = items || [];
+    const productIds = [...new Set(pageItems.map(item => item.product_id).filter(Boolean))];
+    if (productIds.length) {
+      const result = await db.from('products').select('id,name').in('id', productIds);
+      if (result.error) throw result.error;
+      (result.data || []).forEach(product => {
+        salesHistoryProductNames[product.id] = product.name;
+      });
+    }
+
+    salesHistoryAllBills.push(...pageBills);
+    salesHistoryAllItems.push(...pageItems);
+    pageBills.forEach(bill => {
+      const rows = pageItems.filter(item => item.sale_id === bill.id);
+      const card = document.createElement('section');
+      card.className = 'sales-history-card';
+      card.style.cssText = 'border:1px solid #ccc;padding:12px;margin:10px 0;border-radius:8px';
+      card.innerHTML = '<b>' + escapeHTML(bill.bill_number || ('Bill #' + bill.id)) + '</b><br>Date: ' +
+        escapeHTML(formatIndiaDateTime(bill.created_at)) + '<br>Payment: ' +
+        escapeHTML(bill.payment_method || '-') + '<br>Subtotal: ₹' + Number(bill.subtotal || bill.total || 0).toFixed(2) +
+        '<br>Discount: ₹' + Number(bill.discount || 0).toFixed(2) +
+        '<br>Net Total: ₹' + Number(bill.total || 0).toFixed(2) +
+        '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
+        '<button type="button" class="detailsBtn">View Details</button>' +
+        '<button type="button" class="reprintBtn" style="background:#16833b;color:white">Reprint Bill</button></div>' +
+        '<div class="detailsBox" style="display:none;margin-top:10px"></div>';
+      const details = card.querySelector('.detailsBox');
+      const detailsBtn = card.querySelector('.detailsBtn');
+      detailsBtn.addEventListener('click', () => {
+        const open = details.style.display === 'none';
+        details.style.display = open ? 'block' : 'none';
+        detailsBtn.textContent = open ? 'Hide Details' : 'View Details';
+        if (open && !details.dataset.loaded) {
+          details.dataset.loaded = '1';
+          details.innerHTML = rows.length ? '<table style="width:100%"><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr>' +
+            rows.map(item => '<tr><td>' + escapeHTML(salesHistoryProductNames[item.product_id] || 'Product') + '</td><td>' +
+            Number(item.quantity || 0) + '</td><td>₹' + Number(item.selling_price || 0).toFixed(2) +
+            '</td><td>₹' + Number(item.total || 0).toFixed(2) + '</td></tr>').join('') + '</table>' :
+            '<p class="small">No item details available.</p>';
+        }
+      });
+      card.querySelector('.reprintBtn').addEventListener('click', () =>
+        reprintHistoryBill(bill, rows, salesHistoryProductNames)
+      );
+      cardsBox.appendChild(card);
     });
-    document.getElementById('salesHistoryCount').textContent =
-      shown + ' of ' + cards.length + ' bills shown.';
-  };
-  search.addEventListener('input', updateHistoryFilter);
-  updateHistoryFilter();
+
+    salesHistoryOffset += pageBills.length;
+    salesHistoryHasMore = pageBills.length === pageSize;
+    button.hidden = !salesHistoryHasMore;
+    button.textContent = 'Load Older Bills';
+    updateSalesHistoryFilter();
   } catch (error) {
     console.error('Sales History failed:', error);
-    box.innerHTML = '<h2>RS MART - Sales History</h2><p class="error">Could not load Sales History: ' + escapeHTML(error && error.message ? error.message : String(error)) + '</p><button type="button" id="retrySalesHistory">Retry</button>';
-    const retry = document.getElementById('retrySalesHistory');
-    if (retry) retry.addEventListener('click', () => showSalesHistory());
+    if (status) status.textContent = 'Could not load Sales History: ' + (error && error.message ? error.message : String(error));
+    button.textContent = 'Retry Loading Bills';
+  } finally {
+    salesHistoryLoading = false;
+    if (button && !button.hidden) button.disabled = false;
   }
 }
 
