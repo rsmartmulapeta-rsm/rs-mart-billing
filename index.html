@@ -107,6 +107,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   <p>EVERY DAY SHOPPING</p>
   <button type="button" onclick="rsMartLogout()" style="margin-top:10px;background:#333">Logout</button>
   <button type="button" id="dailySalesReportButton" onclick="showDailyReport()" style="margin-top:10px;background:#16833b">Daily Sales Report</button>
+  <button type="button" id="salesHistoryHeaderButton" onclick="showSalesHistory()" style="margin-top:10px;margin-left:8px;background:#1769aa">Sales History</button>
 </header>
 
 <main>
@@ -2099,11 +2100,7 @@ function reprintHistoryBill(bill, items, names) {
   }
 }
 
-const historyButton = document.createElement('button');
-historyButton.textContent = 'Sales History';
-historyButton.style.cssText = 'padding:12px;background:#f28c28;color:white;border:0;border-radius:6px;margin:12px;cursor:pointer';
-historyButton.onclick = showSalesHistory;
-document.body.insertBefore(historyButton, document.body.firstChild);
+
 </script><script>
 async function showDailyReport() {
   const box = document.getElementById('dailyReportBox') ||
