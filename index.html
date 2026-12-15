@@ -1953,6 +1953,7 @@ async function showSalesHistory() {
     document.body.appendChild(box);
   }
   box.innerHTML = '<h2>RS MART - Sales History</h2><p>Loading bills...</p>';
+  try {
   const { data: bills, error } = await db.from('sales').select('*').order('created_at', { ascending: false }).limit(100);
   if (error) { box.innerHTML = '<h2>Sales History</h2><p class="error">' + escapeHTML(error.message) + '</p>'; return; }
   if (!bills || !bills.length) { box.innerHTML = '<h2>RS MART - Sales History</h2><p>No bills found.</p>'; return; }
@@ -2053,6 +2054,12 @@ async function showSalesHistory() {
   };
   search.addEventListener('input', updateHistoryFilter);
   updateHistoryFilter();
+  } catch (error) {
+    console.error('Sales History failed:', error);
+    box.innerHTML = '<h2>RS MART - Sales History</h2><p class="error">Could not load Sales History: ' + escapeHTML(error && error.message ? error.message : String(error)) + '</p><button type="button" id="retrySalesHistory">Retry</button>';
+    const retry = document.getElementById('retrySalesHistory');
+    if (retry) retry.addEventListener('click', () => showSalesHistory());
+  }
 }
 
 function reprintHistoryBill(bill, items, names) {
