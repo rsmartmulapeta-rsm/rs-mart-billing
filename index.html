@@ -1473,7 +1473,11 @@ async function printBill() {
   if (printButton) printButton.disabled = true;
   try {
     const saved = await saveBill({ keepCartForPrint: true });
-    if (!saved) return;
+    if (!saved) {
+      billPrintInProgress = false;
+      if (printButton) printButton.disabled = false;
+      return;
+    }
     el('receiptPrintDate').textContent = 'Date: ' + new Intl.DateTimeFormat('en-IN', {
       timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short'
     }).format(new Date());
