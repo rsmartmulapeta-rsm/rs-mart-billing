@@ -2254,8 +2254,8 @@ async function showDailyReport() {
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
-  };`;
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
   } catch (error) {
     box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(error.message || 'Unable to load report.') + '</p>';
   }
