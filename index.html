@@ -2209,7 +2209,9 @@ const reportButton = document.createElement('button');
 reportButton.textContent = 'Daily Sales Report';
 reportButton.style.cssText = 'padding:12px;background:#16833b;color:white;border:0;border-radius:7px;margin:12px';
 reportButton.onclick = showDailyReport;
-document.body.insertBefore(reportButton, document.body.firstChild);
+const mainContent = document.querySelector('main');
+if (mainContent) mainContent.insertBefore(reportButton, mainContent.firstChild);
+else document.body.appendChild(reportButton);
 updateSplitPaymentFields();
 const isPasswordRecovery = window.location.hash.includes('type=recovery');
 if (isPasswordRecovery) {
