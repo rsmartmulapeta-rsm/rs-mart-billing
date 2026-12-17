@@ -203,7 +203,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <h2>Barcode Label Printing (50 × 30 mm)</h2>
     <select id="labelProduct"><option value="">Select product</option></select>
     <input id="labelQuantity" type="number" min="1" max="200" step="1" value="1" placeholder="Number of labels">
-    <p class="small">Barcode leni product ki automatic RS MART barcode create chestundi. Print settings lo actual label paper 50 × 30 mm select cheyyandi.</p>
+    <p class="small">Product select chesi label quantity enter cheyyandi. Prepare Labels taruvata Print Barcode Labels click cheyyandi. Print window lo Windows label printer select chesi Paper Size 50 × 30 mm, Scale 100%, Margins None set cheyyandi. First one test label print cheyyandi.</p>
     <button type="button" id="prepareLabelsButton" onclick="prepareBarcodeLabels()">Prepare Labels</button>
     <button type="button" id="printLabelsButton" onclick="printBarcodeLabels()" disabled>Print Barcode Labels</button>
     <p id="labelMessage" class="small"></p>
@@ -724,16 +724,68 @@ async function prepareBarcodeLabels() {
 }
 
 function printBarcodeLabels() {
-  if (!el('labelPrintArea').children.length) {
+  const area = el('labelPrintArea');
+  if (!area || !area.children.length) {
     setMessage('labelMessage', 'Prepare labels first.', true);
     return;
   }
-  // Keep label-only print styling active until the browser finishes printing.
-  document.body.classList.add('labels-printing');
-  window.print();
-}
 
-window.addEventListener('afterprint', () => document.body.classList.remove('labels-printing'));
+  // Open synchronously from the button click so the browser does not block the print window.
+  const printWindow = window.open('', '_blank', 'width=520,height=680');
+  if (!printWindow) {
+    setMessage('labelMessage', 'Print window blocked. Allow pop-ups for RS MART and try again.', true);
+    return;
+  }
+
+  const labelsHtml = area.innerHTML;
+  const printDocument = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RS MART Barcode Labels</title>
+<style>
+  @page { size: 50mm 30mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 50mm; background: #fff; color: #000; }
+  body { font-family: Arial, sans-serif; }
+  .barcode-label {
+    width: 50mm; height: 30mm; padding: 1.5mm 2mm;
+    display: flex; flex-direction: column; align-items: center;
+    overflow: hidden; page-break-after: always; break-after: page;
+    text-align: center; color: #000; background: #fff;
+  }
+  .barcode-label:last-child { page-break-after: auto; break-after: auto; }
+  .label-name {
+    width: 100%; margin: 0 0 1mm; font-size: 9pt; line-height: 1.15;
+    font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .barcode-label svg { display: block; width: 44mm !important; height: 14mm !important; max-width: 44mm; }
+  .label-prices {
+    width: 100%; display: flex; justify-content: space-between;
+    margin-top: .5mm; font-size: 8pt; line-height: 1.1;
+  }
+  @media screen {
+    body { background: #eee; }
+    .barcode-label { margin: 8px auto; box-shadow: 0 1px 5px #999; }
+  }
+</style>
+</head>
+<body>${labelsHtml}
+<script>
+  window.addEventListener('afterprint', () => window.close());
+  window.addEventListener('load', () => {
+    setTimeout(() => { window.focus(); window.print(); }, 350);
+  });
+<\/script>
+</body>
+</html>`;
+
+  printWindow.document.open();
+  printWindow.document.write(printDocument);
+  printWindow.document.close();
+  setMessage('labelMessage', 'Print window opened. Select your label printer and set 50 × 30 mm paper, 100% scale, and no margins.', false);
+}
 
 async function saveProduct() {
   const button = el('saveProductButton');
