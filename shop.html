@@ -132,12 +132,19 @@ async function loadAdminOrders(){
  const {data,error}=await db.from('online_orders').select('*,online_order_items(*)').order('created_at',{ascending:false}).limit(50);
  if(error){box.textContent='Orders load failed: '+error.message;return}
  if(!data.length){box.textContent='No online orders yet.';return}
- box.innerHTML=data.map(o=>'<div class="adminorder"><p><strong>'+esc(o.order_number)+'</strong> · '+new Date(o.created_at).toLocaleString('en-IN')+'</p><p>'+esc(o.customer_name)+' · '+esc(o.phone)+'</p><p>'+esc(o.address)+', '+esc(o.city)+' '+esc(o.pincode||'')+'</p><p>Payment: '+esc(o.payment_method)+' · Total: <strong>'+money(o.total)+'</strong></p><p>Items: '+o.online_order_items.map(i=>esc(i.product_name)+' × '+esc(i.quantity)+(i.selected_size?' · Size: '+esc(i.selected_size):'')+(i.selected_color?' · Colour: '+esc(i.selected_color):'')).join(', ')+'</p><p>Status: <strong>'+esc(o.status)+'</strong></p><select id="status-'+o.id+'"><option>Accepted</option><option>Packed</option><option>Out for Delivery</option><option>Completed</option><option>Cancelled</option></select> <button onclick="updateOrder('+o.id+')">Update Status</button></div>').join('');
+ box.innerHTML=data.map(o=>'<div class="adminorder"><p><strong>'+esc(o.order_number)+'</strong> · '+new Date(o.created_at).toLocaleString('en-IN')+'</p><p>'+esc(o.customer_name)+' · '+esc(o.phone)+'</p><p>'+esc(o.address)+', '+esc(o.city)+' '+esc(o.pincode||'')+'</p><p>Payment: '+esc(o.payment_method)+' · Total: <strong>'+money(o.total)+'</strong></p><p>Items: '+o.online_order_items.map(i=>esc(i.product_name)+' × '+esc(i.quantity)+(i.selected_size?' · Size: '+esc(i.selected_size):'')+(i.selected_color?' · Colour: '+esc(i.selected_color):'')).join(', ')+'</p><p>Status: <strong>'+esc(o.status)+'</strong></p>'+(o.sale_id?'<p>Billing Sale ID: '+esc(o.sale_id)+'</p>':o.status==='Cancelled'?'<p>Stock restored.</p>':'<select id="status-'+o.id+'">'+['Accepted','Packed','Out for Delivery','Cancelled'].map(s=>'<option value="'+s+'" '+(o.status===s?'selected':'')+'>'+s+'</option>').join('')+'</select> <button onclick="updateOrder('+o.id+')">Update Status</button>'+(o.status==='Out for Delivery'?' <button class="green" onclick="convertOnlineOrderToSale('+o.id+')">Delivered & Paid – Create Bill</button>':''))+'</div>').join('');
 }
 async function updateOrder(id){
  const status=document.getElementById('status-'+id).value;
  const {error}=await db.rpc('update_online_order_status',{p_order_id:id,p_status:status});
  if(error){alert('Status update failed: '+error.message);return}await loadAdminOrders();await loadProducts();
+}
+async function convertOnlineOrderToSale(id){
+ if(!confirm('Confirm delivered and payment collected? This creates a billing sale without deducting stock again.'))return;
+ const {data,error}=await db.rpc('convert_online_order_to_sale',{p_order_id:id});
+ if(error){alert('Billing sale failed: '+error.message);return}
+ alert('Billing sale created. Sale ID: '+data);
+ await loadAdminOrders();
 }
 loadProducts();initAdmin();
 </script>
