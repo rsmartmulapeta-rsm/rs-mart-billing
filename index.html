@@ -165,7 +165,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 
   <section class="card no-print" id="backupSection">
     <h2>Backup & Data Safety</h2>
-    <p class="small">Download all 10 RS MART business tables as a JSON backup. Keep the file in a safe place.</p>
+    <p class="small">Download all 12 RS MART business tables as a JSON backup. Keep the file in a safe place.</p>
     <button type="button" id="backupButton" onclick="downloadRsMartBackup()">Download Full Backup (JSON)</button>
     <hr>
     <p><strong>Restore from backup</strong></p>
@@ -329,6 +329,14 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     </div>
     <p id="paymentStatus" class="status"></p>
   </section>
+  <section class="card no-print" id="onlineOrdersBillingSection">
+    <h2>Online Orders – Billing Integration</h2>
+    <p class="small">Online order stock is already reserved. First update the delivery status. After delivery and payment collection, create the billing sale here. Stock will not be deducted twice.</p>
+    <button type="button" onclick="loadOnlineOrdersFromBilling()">Refresh Online Orders</button>
+    <p id="onlineOrdersBillingMessage" class="small" role="status"></p>
+    <div id="onlineOrdersBillingList">Online orders will appear here.</div>
+  </section>
+
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
@@ -348,6 +356,7 @@ function startCrossDeviceSync() {
   const refreshSharedData = () => {
     if (!document.body.classList.contains('authenticated') || document.hidden) return;
     loadProducts();
+    loadOnlineOrdersFromBilling();
     loadStockAdjustmentHistory();
     loadSalesReturnHistory();
     loadPurchaseHistory();
@@ -1099,7 +1108,7 @@ async function deleteProduct(productId) {
 async function downloadRsMartBackup() {
   const button=el('backupButton');
   const status=el('backupMessage');
-  const tables=['categories','products','sales','sale_items','expenses','purchases',
+  const tables=['categories','products','sales','online_orders','online_order_items','sale_items','expenses','purchases',
     'customers','customer_ledger','stock_adjustments','sales_returns'];
   button.disabled=true;
   status.className='small';
@@ -1152,7 +1161,7 @@ async function restoreRsMartBackup() {
   button.disabled=true;status.className='small';status.textContent='Reading and validating backup...';
   try{
     const backup=JSON.parse(await file.text());
-    const tables=['categories','products','sales','sale_items','expenses','purchases','customers','customer_ledger','stock_adjustments','sales_returns'];
+    const tables=['categories','products','sales','online_orders','online_order_items','sale_items','expenses','purchases','customers','customer_ledger','stock_adjustments','sales_returns'];
     if(!backup||backup.app!=='RS MART Billing'||backup.format_version!==2||
        !backup.tables||typeof backup.tables!=='object'||Array.isArray(backup.tables))
       throw new Error('Unsupported or invalid RS MART backup format.');
@@ -1935,6 +1944,7 @@ async function initRsMartApp() {
   await loadCategories();
   setProfitDateDefaults();
   await loadProducts();
+  loadOnlineOrdersFromBilling();
   loadStockAdjustmentHistory();
   loadSalesReturnHistory();
   loadCustomers();
@@ -2403,6 +2413,75 @@ db.auth.onAuthStateChange((event, session) => {
     if (!window.location.hash.includes('type=recovery')) startAuthenticatedApp(session.user);
   }
 });
+
+</script>
+<script>
+
+async function loadOnlineOrdersFromBilling() {
+  const box=el('onlineOrdersBillingList');
+  if(!box)return;
+  box.textContent='Loading online orders...';
+  try {
+    const {data,error}=await db.from('online_orders')
+      .select('id,order_number,customer_name,phone,address,city,pincode,payment_method,total,status,sale_id,created_at,online_order_items(product_name,quantity,unit_price,selected_size,selected_color)')
+      .order('created_at',{ascending:false}).limit(100);
+    if(error)throw error;
+    if(!data||!data.length){box.innerHTML='<p class="small">No online orders yet.</p>';return;}
+    box.innerHTML=data.map(o=>{
+      const items=(o.online_order_items||[]).map(i=>
+        escapeHTML(i.product_name)+' × '+Number(i.quantity)+
+        (i.selected_size?' · Size: '+escapeHTML(i.selected_size):'')+
+        (i.selected_color?' · Colour: '+escapeHTML(i.selected_color):'')+
+        ' · ₹'+Number(i.unit_price||0).toFixed(2)
+      ).join('<br>');
+      const statuses=['Accepted','Packed','Out for Delivery','Cancelled'];
+      const statusControl=o.sale_id
+        ? '<p><strong>Billing Sale ID:</strong> '+Number(o.sale_id)+' · Completed</p>'
+        : o.status==='Cancelled'
+          ? '<p><strong>Status:</strong> Cancelled (stock restored)</p>'
+          : '<label>Status <select id="online-status-'+o.id+'">'+statuses.map(s=>'<option value="'+s+'" '+(o.status===s?'selected':'')+'>'+s+'</option>').join('')+'</select></label> <button type="button" onclick="saveOnlineOrderStatusFromBilling('+o.id+')">Update Status</button>'+
+            (o.status==='Out for Delivery' ? ' <button type="button" style="background:#16833b" onclick="convertOnlineOrderToBillingSale('+o.id+')">Delivered & Paid – Create Bill</button>' : '');
+      return '<article style="border:1px solid #ddd;border-radius:8px;padding:12px;margin:10px 0">'+
+        '<p><strong>'+escapeHTML(o.order_number)+'</strong> · '+formatIndiaDateTime(o.created_at)+'</p>'+
+        '<p>'+escapeHTML(o.customer_name)+' · '+escapeHTML(o.phone)+'</p>'+
+        '<p>'+escapeHTML(o.address)+', '+escapeHTML(o.city)+' '+escapeHTML(o.pincode||'')+'</p>'+
+        '<p>Payment: '+escapeHTML(o.payment_method)+' · <strong>₹'+Number(o.total||0).toFixed(2)+'</strong></p>'+
+        '<p>Items:<br>'+items+'</p><p>Current status: <strong>'+escapeHTML(o.status)+'</strong></p>'+statusControl+
+        '</article>';
+    }).join('');
+    const pending=data.filter(o=>!o.sale_id&&o.status!=='Cancelled').length;
+    el('onlineOrdersBillingMessage').textContent=data.length+' order(s) loaded · '+pending+' active order(s).';
+  } catch(error) {
+    box.textContent='Could not load online orders: '+error.message;
+  }
+}
+
+async function saveOnlineOrderStatusFromBilling(orderId) {
+  const status=el('online-status-'+orderId)?.value;
+  if(!status)return;
+  if(status==='Cancelled'&&!confirm('Cancel this online order? Reserved stock will be added back.'))return;
+  try {
+    const {error}=await db.rpc('update_online_order_status',{p_order_id:orderId,p_status:status});
+    if(error)throw error;
+    await loadOnlineOrdersFromBilling();
+    await loadProducts();
+  } catch(error) {
+    alert('Order status update failed: '+error.message);
+  }
+}
+
+async function convertOnlineOrderToBillingSale(orderId) {
+  if(!confirm('Confirm this order has been delivered and payment has been collected? This will create a billing sale without deducting stock again.'))return;
+  try {
+    const {data,error}=await db.rpc('convert_online_order_to_sale',{p_order_id:orderId});
+    if(error)throw error;
+    alert('Billing sale created successfully. Sale ID: '+data);
+    await loadOnlineOrdersFromBilling();
+    if(document.getElementById('salesHistoryBox'))await showSalesHistory();
+  } catch(error) {
+    alert('Could not create billing sale: '+error.message);
+  }
+}
 
 </script>
 </body>
