@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RS MART Online Shopping</title>
+<style>
+:root{--orange:#f28c28;--dark:#222;--muted:#666;--line:#eee;--bg:#fffaf4}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:var(--dark);background:#f6f6f6}
+header{background:var(--orange);color:#fff;padding:18px 4%;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand h1{margin:0;font-size:28px;letter-spacing:1px}.brand p{margin:4px 0 0;font-size:12px;letter-spacing:2px}
+button{border:0;border-radius:8px;background:var(--orange);color:#fff;padding:11px 15px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}.secondary{background:#333}.blue{background:#1769aa}.green{background:#16833b}
+main{max-width:1180px;margin:22px auto;padding:0 14px}.hero{background:linear-gradient(120deg,#fff1df,#fff);border-radius:16px;padding:28px;margin-bottom:18px}
+.hero h2{font-size:28px;margin:0 0 8px}.hero p{color:#555;margin:0}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}.toolbar input,.toolbar select,input,textarea,select{font:inherit;padding:11px;border:1px solid #ddd;border-radius:8px;background:white}
+.toolbar input{flex:1;min-width:180px}.toolbar select{min-width:170px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+.products{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.product img{width:100%;height:150px;object-fit:cover;background:#fff2e2}.placeholder{height:150px;display:grid;place-items:center;background:#fff2e2;color:#d17a20;font-size:44px;font-weight:bold}
+.pbody{padding:12px}.category{font-size:11px;color:#a45b10;text-transform:uppercase;font-weight:bold}.pbody h3{margin:6px 0;font-size:16px;min-height:36px}.price{font-weight:bold;font-size:18px;color:#16833b}.mrp{color:#888;text-decoration:line-through;font-size:13px;margin-left:6px}.stock{font-size:12px;color:#777;margin:6px 0}
+.pbody select{width:100%;margin:4px 0}.pbody button{width:100%;margin-top:6px}
+.cart{padding:16px;position:sticky;top:12px}.cart h2{margin:0 0 12px}.cartrow{border-bottom:1px solid var(--line);padding:9px 0;font-size:14px}.cartrow small{display:block;color:#666;margin-top:3px}.qty{display:flex;align-items:center;gap:8px;margin-top:7px}.qty button{padding:4px 9px}.sum{display:flex;justify-content:space-between;font-weight:bold;font-size:18px;margin:14px 0}
+.empty{color:#777;padding:26px;text-align:center;background:#fff;border-radius:12px;grid-column:1/-1}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin:18px 0}.panel h2{margin-top:0}
+.checkoutgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.checkoutgrid input,.checkoutgrid textarea,.checkoutgrid select{width:100%}.wide{grid-column:1/-1}
+.notice{padding:10px;border-radius:8px;background:#fff4e6;color:#77420b;font-size:13px;margin:10px 0}.status{white-space:pre-wrap;font-size:14px;margin-top:10px}.ok{color:#16833b}.err{color:#b00020}
+.adminorder{border:1px solid #eee;border-radius:9px;padding:12px;margin:10px 0}.adminorder p{margin:5px 0;font-size:14px}
+footer{text-align:center;color:#777;padding:26px;font-size:13px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.cart{position:static}.hero h2{font-size:23px}}
+@media(max-width:520px){header{padding:14px}.checkoutgrid{grid-template-columns:1fr}.wide{grid-column:auto}.products{grid-template-columns:repeat(2,minmax(0,1fr))}.product img,.placeholder{height:120px}.pbody{padding:9px}.pbody h3{font-size:14px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><h1>RS MART</h1><p>EVERY DAY SHOPPING</p></div><div><a href="./index.html" style="color:white;margin-right:12px">Billing Login</a><button class="secondary" onclick="document.getElementById('cartPanel').scrollIntoView({behavior:'smooth'})">My Cart <span id="cartCount">0</span></button></div></header>
+<main>
+<section class="hero"><h2>Shop Everything at RS MART</h2><p>Kirana • Fancy • Home Needs • Plastic • Stationery • Clothes for Men, Women & Kids</p></section>
+<div class="toolbar"><input id="search" type="search" placeholder="Search products..." oninput="renderProducts()"><select id="categoryFilter" onchange="renderProducts()"><option value="">All Categories</option></select><button class="secondary" onclick="loadProducts()">Refresh</button></div>
+<div class="layout"><section><div id="productGrid" class="products"><div class="empty">Loading RS MART products...</div></div></section>
+<aside id="cartPanel" class="card cart"><h2>Your Cart</h2><div id="cartItems"><p class="small">Your cart is empty.</p></div><div class="sum"><span>Total</span><span id="cartTotal">₹0.00</span></div><button style="width:100%" onclick="document.getElementById('checkout').scrollIntoView({behavior:'smooth'})">Proceed to Checkout</button></aside></div>
+<section id="checkout" class="panel"><h2>Delivery & Order Details</h2><div class="checkoutgrid">
+<input id="custName" placeholder="Customer Name *" autocomplete="name">
+<input id="custPhone" placeholder="Mobile Number *" inputmode="tel" autocomplete="tel">
+<input id="custCity" value="Nellore" placeholder="City">
+<input id="custPin" placeholder="Pincode" inputmode="numeric">
+<textarea id="custAddress" class="wide" rows="3" placeholder="Full Delivery Address *"></textarea>
+<select id="payMethod" class="wide"><option>Cash on Delivery</option><option>UPI (Pay after order confirmation)</option></select>
+<textarea id="orderNotes" class="wide" rows="2" placeholder="Any notes (optional)"></textarea>
+</div><div class="notice">Online orders stock is reserved when the order is placed. If an order is cancelled by RS MART, the stock is added back automatically. UPI payment instructions will be shared after order confirmation.</div>
+<button id="placeOrderBtn" onclick="placeOrder()">Place Order</button><p id="checkoutStatus" class="status" role="status"></p></section>
+<section id="adminPanel" class="panel" style="display:none"><h2>RS MART Admin – Online Store</h2><p class="small">Signed-in admin only. Publish products and manage customer orders here.</p><h3>Publish Products</h3><div id="adminProducts">Loading...</div><h3>Customer Orders</h3><button class="blue" onclick="loadAdminOrders()">Refresh Orders</button><div id="adminOrders"></div></section>
+</main>
+<footer>RS MART • Nellore • Every Day Shopping</footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+'use strict';
+const SUPABASE_URL='https://dzrujnsdcbhjdhalivqd.supabase.co';
+const SUPABASE_KEY='sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD';
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let products=[],cart=[];
+const money=n=>'₹'+Number(n||0).toFixed(2);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function loadProducts(){
+ const grid=document.getElementById('productGrid');grid.innerHTML='<div class="empty">Loading products...</div>';
+ const {data,error}=await db.rpc('get_online_products');
+ if(error){grid.innerHTML='<div class="empty err">Products load avvaledu. Please refresh later.</div>';return}
+ products=data||[];
+ const cats=[...new Set(products.map(p=>p.category).filter(Boolean))].sort();
+ document.getElementById('categoryFilter').innerHTML='<option value="">All Categories</option>'+cats.map(c=>'<option>'+esc(c)+'</option>').join('');
+ renderProducts();
+}
+function renderProducts(){
+ const term=document.getElementById('search').value.toLowerCase(),cat=document.getElementById('categoryFilter').value;
+ const shown=products.filter(p=>(!cat||p.category===cat)&&[p.name,p.category,p.brand,p.subcategory].join(' ').toLowerCase().includes(term));
+ const grid=document.getElementById('productGrid');
+ if(!shown.length){grid.innerHTML='<div class="empty">Products are being prepared for online shopping. Please visit again soon.</div>';return}
+ grid.innerHTML=shown.map(p=>{
+ const size=(p.size_options||[]).length?'<select id="size-'+p.id+'"><option value="">Select Size</option>'+p.size_options.map(x=>'<option>'+esc(x)+'</option>').join('')+'</select>':'';
+ const color=(p.color_options||[]).length?'<select id="color-'+p.id+'"><option value="">Select Colour</option>'+p.color_options.map(x=>'<option>'+esc(x)+'</option>').join('')+'</select>':'';
+ const img=p.image_url?'<img src="'+esc(p.image_url)+'" alt="'+esc(p.name)+'" onerror="this.style.display=\'none\'">':'<div class="placeholder">RS</div>';
+ return '<article class="card product">'+img+'<div class="pbody"><div class="category">'+esc(p.category)+(p.subcategory?' / '+esc(p.subcategory):'')+'</div><h3>'+esc(p.name)+'</h3><div class="price">'+money(p.selling_price)+(p.mrp>p.selling_price?'<span class="mrp">'+money(p.mrp)+'</span>':'')+'</div><div class="stock">Available: '+esc(p.stock)+'</div>'+size+color+'<button onclick="addToCart('+p.id+')">Add to Cart</button></div></article>';
+ }).join('');
+}
+function addToCart(id){
+ const p=products.find(x=>x.id===id);if(!p)return;
+ const size=(p.size_options||[]).length?document.getElementById('size-'+id).value:'';
+ const color=(p.color_options||[]).length?document.getElementById('color-'+id).value:'';
+ if((p.size_options||[]).length&&!size){alert('Please select size');return}
+ if((p.color_options||[]).length&&!color){alert('Please select colour');return}
+ const key=id+'|'+size+'|'+color,old=cart.find(x=>x.key===key);
+ if(old)old.quantity++;else cart.push({key,product_id:id,name:p.name,price:Number(p.selling_price),quantity:1,size,color,stock:Number(p.stock)});
+ renderCart();
+}
+function changeQty(key,delta){const x=cart.find(i=>i.key===key);if(!x)return;x.quantity+=delta;if(x.quantity<=0)cart=cart.filter(i=>i.key!==key);if(x&&x.quantity>x.stock){x.quantity=x.stock;alert('Available stock limit reached')}renderCart()}
+function renderCart(){
+ const count=cart.reduce((s,x)=>s+x.quantity,0),total=cart.reduce((s,x)=>s+x.quantity*x.price,0);
+ document.getElementById('cartCount').textContent=count;document.getElementById('cartTotal').textContent=money(total);
+ document.getElementById('cartItems').innerHTML=cart.length?cart.map(x=>'<div class="cartrow"><strong>'+esc(x.name)+'</strong><small>'+[x.size?'Size: '+x.size:'',x.color?'Colour: '+x.color:''].filter(Boolean).join(' • ')+' '+money(x.price)+'</small><div class="qty"><button class="secondary" onclick="changeQty(\''+esc(x.key)+'\',-1)">−</button><span>'+x.quantity+'</span><button onclick="changeQty(\''+esc(x.key)+'\',1)">+</button><span style="margin-left:auto">'+money(x.quantity*x.price)+'</span></div></div>').join(''):'<p class="small">Your cart is empty.</p>';
+}
+async function placeOrder(){
+ const status=document.getElementById('checkoutStatus'),btn=document.getElementById('placeOrderBtn');
+ if(!cart.length){status.className='status err';status.textContent='Please add products to cart.';return}
+ const payload={p_customer_name:document.getElementById('custName').value.trim(),p_phone:document.getElementById('custPhone').value.trim(),p_address:document.getElementById('custAddress').value.trim(),p_city:document.getElementById('custCity').value.trim(),p_pincode:document.getElementById('custPin').value.trim(),p_payment_method:document.getElementById('payMethod').value.startsWith('UPI')?'UPI':'Cash on Delivery',p_notes:document.getElementById('orderNotes').value.trim(),p_items:cart.map(x=>({product_id:x.product_id,quantity:x.quantity}))};
+ if(!payload.p_customer_name||!payload.p_phone||!payload.p_address){status.className='status err';status.textContent='Please enter name, mobile number and full address.';return}
+ if(!/^[0-9+ -]{10,15}$/.test(payload.p_phone)){status.className='status err';status.textContent='Please enter a valid mobile number.';return}
+ btn.disabled=true;status.className='status';status.textContent='Placing your order...';
+ const {data,error}=await db.rpc('place_online_order',payload);
+ btn.disabled=false;
+ if(error){status.className='status err';status.textContent='Order place avvaledu: '+error.message;return}
+ const result=Array.isArray(data)?data[0]:data;
+ status.className='status ok';status.textContent='Order successful! Your Order Number: '+result.order_number+'\nTotal: '+money(result.order_total)+'\nRS MART will contact you to confirm delivery/payment.';
+ cart=[];renderCart();await loadProducts();
+}
+async function initAdmin(){
+ const {data:{session}}=await db.auth.getSession();
+ if(!session||String(session.user.email||'').toLowerCase()!=='rsmart.mulapeta@gmail.com')return;
+ document.getElementById('adminPanel').style.display='block';await loadAdminProducts();await loadAdminOrders();
+}
+async function loadAdminProducts(){
+ const box=document.getElementById('adminProducts');
+ const {data,error}=await db.from('products').select('id,name,stock,selling_price,is_online,image_url,brand,subcategory,size_options,color_options').order('name');
+ if(error){box.textContent='Admin product list could not load.';return}
+ box.innerHTML=data.map(p=>'<div class="adminorder"><strong>'+esc(p.name)+'</strong> — Stock '+esc(p.stock)+' — '+money(p.selling_price)+'<br><label><input type="checkbox" id="online-'+p.id+'" '+(p.is_online?'checked':'')+' style="width:auto"> Show on website</label><input id="img-'+p.id+'" placeholder="Product image URL (optional)" value="'+esc(p.image_url||'')+'"><input id="brand-'+p.id+'" placeholder="Brand" value="'+esc(p.brand||'')+'"><input id="sub-'+p.id+'" placeholder="Subcategory (e.g. Men Shirts)" value="'+esc(p.subcategory||'')+'"><input id="sizes-'+p.id+'" placeholder="Sizes comma separated (S,M,L,XL)" value="'+esc((p.size_options||[]).join(','))+'"><input id="colors-'+p.id+'" placeholder="Colours comma separated" value="'+esc((p.color_options||[]).join(','))+'"><button onclick="saveOnlineProduct('+p.id+')">Save Website Details</button></div>').join('');
+}
+async function saveOnlineProduct(id){
+ const values={is_online:document.getElementById('online-'+id).checked,image_url:document.getElementById('img-'+id).value.trim()||null,brand:document.getElementById('brand-'+id).value.trim()||null,subcategory:document.getElementById('sub-'+id).value.trim()||null,size_options:document.getElementById('sizes-'+id).value.split(',').map(x=>x.trim()).filter(Boolean),color_options:document.getElementById('colors-'+id).value.split(',').map(x=>x.trim()).filter(Boolean)};
+ const {error}=await db.from('products').update(values).eq('id',id);
+ if(error){alert('Save failed: '+error.message);return}alert('Website product details saved.');await loadAdminProducts();await loadProducts();
+}
+async function loadAdminOrders(){
+ const box=document.getElementById('adminOrders');box.textContent='Loading orders...';
+ const {data,error}=await db.from('online_orders').select('*,online_order_items(*)').order('created_at',{ascending:false}).limit(50);
+ if(error){box.textContent='Orders load failed: '+error.message;return}
+ if(!data.length){box.textContent='No online orders yet.';return}
+ box.innerHTML=data.map(o=>'<div class="adminorder"><p><strong>'+esc(o.order_number)+'</strong> · '+new Date(o.created_at).toLocaleString('en-IN')+'</p><p>'+esc(o.customer_name)+' · '+esc(o.phone)+'</p><p>'+esc(o.address)+', '+esc(o.city)+' '+esc(o.pincode||'')+'</p><p>Payment: '+esc(o.payment_method)+' · Total: <strong>'+money(o.total)+'</strong></p><p>Items: '+o.online_order_items.map(i=>esc(i.product_name)+' × '+esc(i.quantity)).join(', ')+'</p><p>Status: <strong>'+esc(o.status)+'</strong></p><select id="status-'+o.id+'"><option>Accepted</option><option>Packed</option><option>Out for Delivery</option><option>Completed</option><option>Cancelled</option></select> <button onclick="updateOrder('+o.id+')">Update Status</button></div>').join('');
+}
+async function updateOrder(id){
+ const status=document.getElementById('status-'+id).value;
+ const {error}=await db.rpc('update_online_order_status',{p_order_id:id,p_status:status});
+ if(error){alert('Status update failed: '+error.message);return}await loadAdminOrders();await loadProducts();
+}
+loadProducts();initAdmin();
+</script>
+</body></html>
