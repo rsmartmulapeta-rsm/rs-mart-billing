@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f28c28"><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg" type="image/svg+xml">
 <title>RS MART Online Shopping</title>
 <style>
 :root{--orange:#f28c28;--dark:#222;--muted:#666;--line:#eee;--bg:#fffaf4}
@@ -32,7 +32,7 @@ footer{text-align:center;color:#777;padding:26px;font-size:13px}
 </style>
 </head>
 <body>
-<header><div class="brand"><h1>RS MART</h1><p>EVERY DAY SHOPPING</p></div><div><a href="./index.html" style="color:white;margin-right:12px">Billing Login</a><button class="secondary" onclick="document.getElementById('cartPanel').scrollIntoView({behavior:'smooth'})">My Cart <span id="cartCount">0</span></button></div></header>
+<header><div class="brand"><h1>RS MART</h1><p>EVERY DAY SHOPPING</p></div><div><a href="./index.html" style="color:white;margin-right:12px">Billing Login</a><button id="installAppBtn" class="secondary" style="display:none;margin-right:8px">Install App</button><button class="secondary" onclick="document.getElementById('cartPanel').scrollIntoView({behavior:'smooth'})">My Cart <span id="cartCount">0</span></button></div></header>
 <main>
 <section class="hero"><h2>Shop Everything at RS MART</h2><p>Kirana • Fancy • Home Needs • Plastic • Stationery • Clothes for Men, Women & Kids</p></section>
 <div class="toolbar"><input id="search" type="search" placeholder="Search products..." oninput="renderProducts()"><select id="categoryFilter" onchange="renderProducts()"><option value="">All Categories</option></select><button class="secondary" onclick="loadProducts()">Refresh</button></div>
@@ -146,6 +146,12 @@ async function convertOnlineOrderToSale(id){
  alert('Billing sale created. Sale ID: '+data);
  await loadAdminOrders();
 }
+let installPromptEvent=null;
+const installBtn=document.getElementById('installAppBtn');
+window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPromptEvent=event;installBtn.style.display='inline-block'});
+installBtn.addEventListener('click',async()=>{if(!installPromptEvent){alert('Chrome menu (⋮) lo Add to Home screen / Install app select cheyyandi.');return}installPromptEvent.prompt();await installPromptEvent.userChoice;installPromptEvent=null;installBtn.style.display='none'});
+window.addEventListener('appinstalled',()=>{installBtn.style.display='none';installPromptEvent=null});
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(err=>console.warn('App offline support registration failed',err)))}
 loadProducts();initAdmin();
 </script>
 </body></html>
