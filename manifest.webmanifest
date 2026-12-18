@@ -1,0 +1,20 @@
+{
+  "id": "/rs-mart-billing/shop.html",
+  "name": "RS MART Online Shopping",
+  "short_name": "RS MART",
+  "description": "RS MART Every Day Shopping - Nellore",
+  "start_url": "/rs-mart-billing/shop.html",
+  "scope": "/rs-mart-billing/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fffaf4",
+  "theme_color": "#f28c28",
+  "icons": [
+    {
+      "src": "/rs-mart-billing/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
