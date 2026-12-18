@@ -1162,6 +1162,10 @@ async function restoreRsMartBackup() {
   try{
     const backup=JSON.parse(await file.text());
     const tables=['categories','products','sales','online_orders','online_order_items','sale_items','expenses','purchases','customers','customer_ledger','stock_adjustments','sales_returns'];
+    if(backup && backup.tables && typeof backup.tables==='object') {
+      if(!Array.isArray(backup.tables.online_orders)) backup.tables.online_orders=[];
+      if(!Array.isArray(backup.tables.online_order_items)) backup.tables.online_order_items=[];
+    }
     if(!backup||backup.app!=='RS MART Billing'||backup.format_version!==2||
        !backup.tables||typeof backup.tables!=='object'||Array.isArray(backup.tables))
       throw new Error('Unsupported or invalid RS MART backup format.');
