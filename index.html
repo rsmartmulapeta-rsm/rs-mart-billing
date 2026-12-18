@@ -1172,12 +1172,12 @@ async function restoreRsMartBackup() {
         throw new Error('Backup contains an invalid record in '+table+'.');
     }
     const total=tables.reduce((sum,table)=>sum+backup.tables[table].length,0);
-    if(!confirm('The selected file contains '+total+' records across 10 tables. Continue with restore?'))return;
+    if(!confirm('The selected file contains '+total+' records across 12 tables. Continue with restore?'))return;
     status.textContent='Restoring '+total+' records. Please keep this page open...';
     const {data,error}=await db.rpc('restore_rs_mart_backup',{p_backup:backup});
     if(error)throw error;
     await loadProducts();await loadPurchaseHistory();await loadExpenseHistory();await loadCustomers();await loadReturnableItems();
-    status.className='status';status.textContent='Restore successful: '+Number(data.restored_records||0)+' records restored across '+Number(data.tables||10)+' tables.';
+    status.className='status';status.textContent='Restore successful: '+Number(data.restored_records||0)+' records restored across '+Number(data.tables||12)+' tables.';
     el('restoreBackupFile').value='';
   }catch(error){
     status.className='error';status.textContent='Restore failed: '+error.message+'. No partial database restore was committed.';
