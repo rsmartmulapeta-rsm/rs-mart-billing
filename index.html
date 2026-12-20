@@ -1367,6 +1367,7 @@ async function loadProducts() {
   try {
     const { data, error } = await db.from('products')
       .select('id,barcode,name,category_id,purchase_price,mrp,selling_price,stock')
+      .eq('is_active', true)
       .order('name');
 
     if (error) throw error;
