@@ -286,6 +286,13 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <input id="price" type="number" min="0.01" step="0.01" placeholder="Selling Price">
     <input id="qty" type="number" min="0.01" step="0.01" value="1" placeholder="Quantity">
     <button type="button" onclick="addItem()">Add Product</button>
+    <h3 style="margin-top:16px">Others</h3>
+    <p class="small">Non-stock item: enter name, quantity and price manually. It will appear on the bill without changing inventory.</p>
+    <input id="otherItemName" type="text" maxlength="120" placeholder="Others - Item Name">
+    <input id="otherItemQty" type="number" min="0.01" step="0.01" value="1" placeholder="Quantity">
+    <input id="otherItemPrice" type="number" min="0.01" step="0.01" placeholder="Price per item (₹)">
+    <button type="button" onclick="addOtherItem()">Add Others</button>
+    <p id="otherItemMessage" class="small" role="status"></p>
     <p id="message"></p>
   </section>
 
@@ -1475,6 +1482,25 @@ function addItem() {
   setMessage('message', 'Product added to bill.', false);
 }
 
+function addOtherItem() {
+  const name = el('otherItemName').value.trim();
+  const qty = Number(el('otherItemQty').value);
+  const price = Number(el('otherItemPrice').value);
+  if (!name || !hasAtMostTwoDecimals(qty) || qty <= 0 ||
+      !Number.isFinite(price) || price <= 0 ||
+      Math.abs(price * 100 - Math.round(price * 100)) > 1e-7) {
+    setMessage('otherItemMessage', 'Enter item name, valid quantity and price.', true);
+    return;
+  }
+  cart.push({ product_id: null, name, mrp: price, price, qty, is_other: true });
+  render();
+  el('otherItemName').value = '';
+  el('otherItemQty').value = '1';
+  el('otherItemPrice').value = '';
+  el('otherItemName').focus();
+  setMessage('otherItemMessage', 'Other item added to bill (not included in stock).', false);
+}
+
 function getBillSubtotal() {
   const cents = cart.reduce((sum, item) =>
     sum + Math.round(Math.round(item.price * 100) * item.qty), 0);
@@ -1957,6 +1983,7 @@ async function saveBill(options = {}) {
   }
   const items = cart.map(item => ({
     product_id: item.product_id,
+    item_name: item.is_other ? item.name : null,
     quantity: item.qty,
     selling_price: item.price
   }));
@@ -2124,7 +2151,7 @@ async function showSalesHistory() {
     const dataRows = salesHistoryAllBills.map(bill => {
       const billItems = salesHistoryAllItems.filter(item => item.sale_id === bill.id);
       const itemSummary = billItems.map(item =>
-        (salesHistoryProductNames[item.product_id] || 'Product') + ' x ' + Number(item.quantity || 0)
+        (item.item_name || salesHistoryProductNames[item.product_id] || 'Product') + ' x ' + Number(item.quantity || 0)
       ).join('; ');
       return [
         bill.bill_number || ('Bill #' + bill.id),
@@ -2203,7 +2230,7 @@ async function loadMoreSalesHistory() {
 
     const ids = pageBills.map(bill => bill.id);
     const { data: items, error: itemError } = await db.from('sale_items')
-      .select('id,sale_id,product_id,quantity,selling_price,total').in('sale_id', ids);
+      .select('id,sale_id,product_id,item_name,quantity,selling_price,total').in('sale_id', ids);
     if (itemError) throw itemError;
     const pageItems = items || [];
     const productIds = [...new Set(pageItems.map(item => item.product_id).filter(Boolean))];
@@ -2240,7 +2267,7 @@ async function loadMoreSalesHistory() {
         if (open && !details.dataset.loaded) {
           details.dataset.loaded = '1';
           details.innerHTML = rows.length ? '<table style="width:100%"><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr>' +
-            rows.map(item => '<tr><td>' + escapeHTML(salesHistoryProductNames[item.product_id] || 'Product') + '</td><td>' +
+            rows.map(item => '<tr><td>' + escapeHTML(item.item_name || salesHistoryProductNames[item.product_id] || 'Product') + '</td><td>' +
             Number(item.quantity || 0) + '</td><td>₹' + Number(item.selling_price || 0).toFixed(2) +
             '</td><td>₹' + Number(item.total || 0).toFixed(2) + '</td></tr>').join('') + '</table>' :
             '<p class="small">No item details available.</p>';
