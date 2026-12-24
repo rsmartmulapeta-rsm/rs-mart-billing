@@ -33,7 +33,7 @@ public class BluetoothPrinterPlugin extends Plugin {
     @PluginMethod
     public void listPairedDevices(PluginCall call) {
         if (!hasBluetoothPermission()) {
-            requestPermissionForAliases(new String[]{"bluetoothConnect"}, call, "bluetoothPermissionResult");
+            requestPermissionForAliases(new String[]{"bluetoothConnect"}, call, "bluetoothListPermissionResult");
             return;
         }
         BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
@@ -58,7 +58,7 @@ public class BluetoothPrinterPlugin extends Plugin {
         String address = call.getString("address");
         if (address == null || address.trim().isEmpty()) { call.reject("Select a paired printer first."); return; }
         if (!hasBluetoothPermission()) {
-            requestPermissionForAliases(new String[]{"bluetoothConnect"}, call, "bluetoothPermissionResult");
+            requestPermissionForAliases(new String[]{"bluetoothConnect"}, call, "bluetoothConnectPermissionResult");
             return;
         }
         IO.execute(() -> {
@@ -121,9 +121,15 @@ public class BluetoothPrinterPlugin extends Plugin {
     }
 
     @PermissionCallback
-    private void bluetoothPermissionResult(PluginCall call) {
-        if (hasBluetoothPermission()) call.reject("Permission granted. Tap the printer action again.");
-        else call.reject("Bluetooth permission is required to use the printer.");
+    private void bluetoothListPermissionResult(PluginCall call) {
+        if (hasBluetoothPermission()) listPairedDevices(call);
+        else call.reject("Bluetooth permission is required to list paired printers.");
+    }
+
+    @PermissionCallback
+    private void bluetoothConnectPermissionResult(PluginCall call) {
+        if (hasBluetoothPermission()) connect(call);
+        else call.reject("Bluetooth permission is required to connect the printer.");
     }
 
     private synchronized void closeConnection() {
