@@ -708,7 +708,7 @@ function setMessage(id, message, isError) {
   node.className = isError ? 'error' : 'status';
 }
 
-async function prepareBarcodeLabels() {
+async async function prepareBarcodeLabels() {
   const button = el('prepareLabelsButton');
   const productId = Number(el('labelProduct').value);
   const quantity = Number(el('labelQuantity').value);
@@ -777,7 +777,7 @@ async function printBarcodeLabels() {
       return;
     }
     const clean = value => String(value ?? '').normalize('NFKD')
-      .replace(/[^\\x20-\\x7E]/g, '').replace(/"/g, "'").trim();
+      .replace(/[^\x20-\x7E]/g, '').replace(/"/g, "'").trim();
     const name = clean(product.name).slice(0, 28);
     const barcode = clean(product.barcode);
     if (!barcode) {
