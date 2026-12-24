@@ -125,6 +125,16 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     </select>
     <p id="windowsPrinterStatus" class="small" role="status">Laptop printer not checked yet.</p>
   </section>
+  <section class="card no-print" id="bluetoothPrinterSettings" style="margin-top:14px">
+    <h2>Bluetooth Printer – Mobile</h2>
+    <p class="small">Android app lo paired Bluetooth printer select chesi connect cheyyandi. XP-F600 label printing TSPL support unte direct ga work avutundi.</p>
+    <button type="button" id="refreshPairedPrintersButton">Find Paired Printers</button>
+    <select id="pairedPrinterSelect" style="width:100%;margin:8px 0"><option value="">Tap Find Paired Printers</option></select>
+    <button type="button" id="connectBluetoothPrinterButton" style="width:100%">Connect Selected Printer</button>
+    <button type="button" id="disconnectBluetoothPrinterButton" style="background:#555;margin-top:8px">Disconnect</button>
+    <p id="bluetoothPrinterStatus" class="small" role="status" aria-live="polite">Not connected.</p>
+  </section>
+
   <section class="card" id="productListSection">
     <h2>Product List</h2>
     <button type="button" id="refreshButton" onclick="loadProducts()">Refresh Products</button>
@@ -750,127 +760,58 @@ async function prepareBarcodeLabels() {
   }
 }
 
-function printBarcodeLabels() {
+async function printBarcodeLabels() {
   const area = el('labelPrintArea');
   if (!area || !area.children.length) {
     setMessage('labelMessage', 'Prepare labels first.', true);
     return;
   }
-
-  // Open synchronously from the button click so the browser does not block the print window.
-  const printWindow = window.open('', '_blank', 'width=520,height=680');
-  if (!printWindow) {
-    setMessage('labelMessage', 'Print window blocked. Allow pop-ups for RS MART and try again.', true);
+  const productId = Number(el('labelProduct').value);
+  const quantity = Number(el('labelQuantity').value);
+  const product = allProducts.find(p => Number(p.id) === productId);
+  if (!product || !product.barcode || !Number.isInteger(quantity) || quantity < 1 || quantity > 200) {
+    setMessage('labelMessage', 'Prepare this product label again.', true);
     return;
   }
-
-  const labelsHtml = area.innerHTML;
-  const printDocument = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RS MART Barcode Labels</title>
-<style>
-  @page { size: 50mm 30mm; margin: 0; }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; width: 50mm; background: #fff; color: #000; }
-  body { font-family: Arial, sans-serif; }
-  .barcode-label {
-    width: 50mm; height: 30mm; padding: 1.5mm 2mm;
-    display: flex; flex-direction: column; align-items: center;
-    overflow: hidden; page-break-after: always; break-after: page;
-    text-align: center; color: #000; background: #fff;
-  }
-  .barcode-label:last-child { page-break-after: auto; break-after: auto; }
-  .label-name {
-    width: 100%; margin: 0 0 1mm; font-size: 9pt; line-height: 1.15;
-    font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .barcode-label svg { display: block; width: 44mm !important; height: 14mm !important; max-width: 44mm; }
-  .label-prices {
-    width: 100%; display: flex; justify-content: space-between;
-    margin-top: .5mm; font-size: 8pt; line-height: 1.1;
-  }
-  @media screen {
-    body { background: #eee; }
-    .barcode-label { margin: 8px auto; box-shadow: 0 1px 5px #999; }
-  }
-</style>
-</head>
-<body>${labelsHtml}
-<script>
-  window.addEventListener('afterprint', () => window.close());
-  window.addEventListener('load', () => {
-    setTimeout(() => { window.focus(); window.print(); }, 350);
-  });
-<\/script>
-</body>
-</html>`;
-
-  printWindow.document.open();
-  printWindow.document.write(printDocument);
-  printWindow.document.close();
-  setMessage('labelMessage', 'Print window opened. Select your label printer and set 50 × 30 mm paper, 100% scale, and no margins.', false);
-}
-
-async function saveProduct() {
-  const button = el('saveProductButton');
-  const name = el('pname').value.trim();
-  const barcode = el('barcode').value.trim() || null;
-  const purchase = Number(el('purchase').value);
-  const mrp = Number(el('mrp').value);
-  const selling = Number(el('selling').value);
-  const stock = Number(el('stock').value);
-  const categoryId = Number(el('productCategory').value) || null;
-
-  if (!name || !isValidProductMoney(purchase, true) ||
-      !isValidProductMoney(mrp, true) ||
-      !isValidProductMoney(selling, false) ||
-      !hasAtMostTwoDecimals(stock) || stock < 0) {
-    setMessage('productMessage', 'Enter valid product details. Prices must have up to 2 decimal places.', true);
-    return;
-  }
-
-  button.disabled = true;
-  setMessage('productMessage', 'Saving product...', false);
-
-  try {
-    if (barcode) {
-      const { data: existingBarcode, error: barcodeCheckError } = await db
-        .from('products').select('id,name').eq('barcode', barcode).maybeSingle();
-      if (barcodeCheckError) throw barcodeCheckError;
-      if (existingBarcode) {
-        setMessage('productMessage', 'This barcode is already assigned to "' + existingBarcode.name + '". Use a different barcode.', true);
-        return;
-      }
+  const clean = value => String(value ?? '').normalize('NFKD').replace(/[^\\x20-\\x7E]/g, '').replace(/"/g, "'").trim();
+  const name = clean(product.name).slice(0, 28);
+  const barcode = clean(product.barcode);
+  const mrp = Number(product.mrp || 0).toFixed(2);
+  const selling = Number(product.selling_price || 0).toFixed(2);
+  const commands = ['SIZE 50 mm,30 mm','GAP 2 mm,0 mm','DIRECTION 1','CLS',
+    'TEXT 16,12,"2",0,1,1,"' + name + '"',
+    'BARCODE 22,55,"128",92,1,0,2,4,"' + barcode + '"',
+    'TEXT 12,190,"2",0,1,1,"MRP Rs ' + mrp + '"',
+    'TEXT 220,190,"2",0,1,1,"SELL Rs ' + selling + '"',
+    'PRINT 1,' + quantity,''].join('\\r\\n');
+  let binary = '';
+  for (let i=0;i<commands.length;i++) binary += String.fromCharCode(commands.charCodeAt(i)&0xff);
+  const data = btoa(binary);
+  const plugin = window.Capacitor?.Plugins?.BluetoothPrinter;
+  if (plugin) {
+    try {
+      setMessage('labelMessage','Sending labels to connected Bluetooth printer...',false);
+      await plugin.printRaw({data});
+      setMessage('labelMessage',quantity+' label(s) sent to Bluetooth printer.',false);
+    } catch(error) {
+      setMessage('labelMessage','Bluetooth label print failed: '+(error?.message||error),true);
     }
-
-    const { error } = await db.from('products').insert([{
-      barcode: barcode,
-      name: name,
-      category_id: categoryId,
-      purchase_price: purchase,
-      mrp: mrp,
-      selling_price: selling,
-      stock: stock
-    }]);
-
-    if (error) throw error;
-
-    setMessage('productMessage', 'Product saved successfully.', false);
-    ['barcode','pname','purchase','mrp','selling','stock','productCategory'].forEach(id => el(id).value = '');
-    await loadProducts();
-loadPurchaseHistory();
-loadExpenseHistory();
-  } catch (error) {
-    setMessage('productMessage', 'Product save failed: ' + error.message, true);
-  } finally {
-    button.disabled = false;
+    return;
   }
+  const chosen=(el('windowsPrinterTarget')?.value||'').split('|');
+  if(chosen.length===2&&chosen[0]&&chosen[1]) {
+    try {
+      const response=await fetch('http://127.0.0.1:8765/api/print',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({transport:chosen[0],target:chosen[1],dataBase64:data})});
+      const result=await response.json();
+      if(!response.ok||!result.ok)throw new Error(result.error||'Printer bridge failed');
+      setMessage('labelMessage',quantity+' label(s) sent to laptop printer.',false);
+    } catch(error) { setMessage('labelMessage','Laptop label print failed: '+(error?.message||error),true); }
+    return;
+  }
+  setMessage('labelMessage','Connect Bluetooth in the RS MART Android app or select a Windows printer.',true);
 }
 
- 
 function updatePurchaseTotal() {
   const qty = Number(el('purchaseQty').value || 0);
   const rate = Number(el('purchaseRate').value || 0);
@@ -1670,8 +1611,45 @@ updateSplitPaymentFields();
       setMessage('paymentStatus', 'Bill saved successfully. Print dialog closed.', false);
       if (document.getElementById('salesHistoryBox')) showSalesHistory();
     };
+    const nativePrinter = window.Capacitor?.Plugins?.BluetoothPrinter;
+    if (nativePrinter) {
+      const section = el('billDetailsSection').cloneNode(true);
+      section.querySelectorAll('.no-print,button').forEach(node => node.remove());
+      let receiptText = (section.innerText || section.textContent || '')
+        .replace(/₹/g,'Rs ').replace(/×/g,' x ').replace(/–|—/g,'-')
+        .replace(/[\\t ]+/g,' ').split('\\n').map(line=>line.trim()).filter(Boolean).join('\\n');
+      const encoder = new TextEncoder();
+      const payload = new Uint8Array([0x1b,0x40,0x1b,0x61,0x01,0x1b,0x45,0x01,
+        ...encoder.encode('RS MART\\nEVERY DAY SHOPPING\\n'),
+        0x1b,0x45,0x00,0x1b,0x61,0x00,
+        ...encoder.encode(receiptText+'\\n\\nThank you for shopping!\\n'),
+        0x1b,0x64,0x04,0x1d,0x56,0x00]);
+      let binary=''; for(let i=0;i<payload.length;i++)binary+=String.fromCharCode(payload[i]);
+      await nativePrinter.printRaw({data:btoa(binary)});
+      finishPrintedBill();
+      setMessage('paymentStatus','Bill saved and sent to connected Android Bluetooth printer.',false);
+    } else {
     const windowsTarget = el('windowsPrinterTarget')?.value || '';
     if (windowsTarget) {
+      try {
+        await sendReceiptToWindowsBridge();
+        finishPrintedBill();
+        setMessage('paymentStatus', 'Bill saved and sent to the selected Windows printer.', false);
+      } catch (bridgeError) {
+        throw new Error('Direct laptop printing failed: ' + bridgeError.message);
+      }
+    } else {
+      window.addEventListener('afterprint', finishPrintedBill);
+      window.print();
+    }
+    }
+  } catch (error) {
+    billPrintInProgress = false;
+    if (printButton) printButton.disabled = false;
+    setMessage('paymentStatus', 'Bill print failed: ' + error.message, true);
+  }
+}
+
       try {
         await sendReceiptToWindowsBridge();
         finishPrintedBill();
@@ -2602,5 +2580,41 @@ db.auth.onAuthStateChange((event, session) => {
 
 </script>
 
+
+<script>
+(function initBluetoothPrinterSettings() {
+  const status=document.getElementById('bluetoothPrinterStatus');
+  const select=document.getElementById('pairedPrinterSelect');
+  const findButton=document.getElementById('refreshPairedPrintersButton');
+  const connectButton=document.getElementById('connectBluetoothPrinterButton');
+  const disconnectButton=document.getElementById('disconnectBluetoothPrinterButton');
+  if(!status||!select||!findButton||!connectButton||!disconnectButton)return;
+  const nativePrinter=()=>window.Capacitor?.Plugins?.BluetoothPrinter;
+  findButton.addEventListener('click',async()=>{
+    const plugin=nativePrinter();
+    if(!plugin){status.textContent='Direct Bluetooth connection is available in the installed RS MART Android app.';return;}
+    findButton.disabled=true;status.textContent='Checking paired Bluetooth devices...';
+    try{
+      const result=await plugin.listPairedDevices();const devices=result.devices||[];select.replaceChildren();
+      if(!devices.length){select.add(new Option('No paired devices found',''));status.textContent='Pair printer in Android Bluetooth settings, then search again.';}
+      else{select.add(new Option('Select a printer',''));devices.forEach(d=>select.add(new Option((d.name||'Bluetooth device')+' — '+d.address,d.address)));status.textContent=devices.length+' paired device(s) found.';}
+    }catch(e){status.textContent=e?.message||'Could not list paired devices.';}
+    finally{findButton.disabled=false;}
+  });
+  connectButton.addEventListener('click',async()=>{
+    const plugin=nativePrinter();if(!plugin){status.textContent='Open RS MART Android app to connect Bluetooth.';return;}
+    if(!select.value){status.textContent='Select a paired printer first.';return;}
+    connectButton.disabled=true;status.textContent='Connecting...';
+    try{const result=await plugin.connect({address:select.value});status.textContent='Connected to '+(result.name||'printer')+'.';}
+    catch(e){status.textContent=e?.message||'Printer connection failed.';}
+    finally{connectButton.disabled=false;}
+  });
+  disconnectButton.addEventListener('click',async()=>{
+    const plugin=nativePrinter();if(!plugin){status.textContent='No native Bluetooth connection active.';return;}
+    disconnectButton.disabled=true;try{await plugin.disconnect();status.textContent='Printer disconnected.';}
+    catch(e){status.textContent=e?.message||'Disconnect failed.';}finally{disconnectButton.disabled=false;}
+  });
+})();
+</script>
 </body>
 </html>
