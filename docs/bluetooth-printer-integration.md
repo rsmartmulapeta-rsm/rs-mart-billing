@@ -28,4 +28,20 @@ Use a shared JavaScript printer interface with platform adapters:
 - Test Android and Windows separately, including reconnect after printer power-cycle, paper-out, Bluetooth off/on, duplicate print prevention, and 50 x 30 mm label alignment.
 
 ## Implementation status
-Foundation/architecture only. No production application code or data has been changed by this document. The next implementation stage is to add the native Android wrapper and Windows bridge, then connect the shared printer interface to the existing receipt and label print buttons.
+
+Completed on the isolated feature/bluetooth-printer-foundation branch:
+- Added Capacitor package/config and a script to copy the existing billing and online-store pages into a separate mobile asset folder.
+- Added Android Bluetooth Classic SPP plugin source for paired-device listing, connect, raw byte transport, and disconnect.
+- Added an Android-side printer settings panel to the billing page with Find Paired Printers, Connect, and Disconnect actions.
+- The panel is available only when the native Android plugin is present. In an ordinary browser it explains that browser printing remains the fallback.
+- Existing billing/report functions and browser print paths remain in place.
+
+Not yet completed or verified:
+- A generated Gradle Android project and installable APK.
+- Compilation of the native Android plugin and runtime permission flow.
+- Actual connection/printing tests with ATPOS H58BT.
+- XP-F printer command language confirmation and label printing.
+- Windows Bluetooth/USB bridge.
+- Any automatic reconnect or automatic printing. The current UI requires an operator action to connect and does not print on connection.
+
+No production main branch, Supabase schema/data, sales, stock, authentication, or online-store behavior has been changed.
