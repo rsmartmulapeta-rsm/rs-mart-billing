@@ -44,7 +44,7 @@ jobs:
       - name: Install Bluetooth printer plugin
         run: |
           mkdir -p android/app/src/main/java/com/rsmart/billing
-          cp android/BluetoothPrinterPlugin.java android/app/src/main/java/com/rsmart/billing/BluetoothPrinterPlugin.java
+          cp native/BluetoothPrinterPlugin.java android/app/src/main/java/com/rsmart/billing/BluetoothPrinterPlugin.java
           python3 - <<'PY'
           from pathlib import Path
           p=Path('android/app/src/main/java/com/rsmart/billing/MainActivity.java')
