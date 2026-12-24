@@ -1,0 +1,17 @@
+{
+  "name": "rs-mart-billing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RS MART billing and online shopping application",
+  "scripts": {
+    "mobile:assets": "node scripts/prepare-mobile-assets.mjs",
+    "mobile:sync": "npm run mobile:assets && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3"
+  }
+}
