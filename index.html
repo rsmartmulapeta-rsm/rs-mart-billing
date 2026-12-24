@@ -118,7 +118,14 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 
   <section class="card no-print" id="bluetoothPrinterSettings" style="margin-top:14px">
     <h2>Bluetooth Printer</h2>
-    <p class="small">Android app only: pair your printer in Android Bluetooth Settings first, then select it here. Browser printing remains available as a fallback.</p>
+    <p class="small">Android: pair Bluetooth in Android Settings. Windows laptop: run RS MART Printer Bridge, install the USB printer or pair Bluetooth and select its COM port here.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+      <button type="button" id="findWindowsPrintersButton" onclick="refreshWindowsPrinterTargets()" style="background:#1769aa">Find Laptop USB / Bluetooth Printers</button>
+    </div>
+    <label for="windowsPrinterTarget">Windows laptop printer</label>
+    <select id="windowsPrinterTarget" style="width:100%;margin:6px 0">
+      <option value="">Run RS MART Printer Bridge, then tap Find</option>
+    </select>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
       <button type="button" id="refreshPairedPrintersButton">Find Paired Printers</button>
       <button type="button" id="disconnectBluetoothPrinterButton" style="background:#555">Disconnect</button>
@@ -756,6 +763,38 @@ async function prepareBarcodeLabels() {
   }
 }
 
+async function refreshWindowsPrinterTargets() {
+  const select = el('windowsPrinterTarget');
+  const button = el('findWindowsPrintersButton');
+  button.disabled = true;
+  select.innerHTML = '<option value="">Searching laptop printers...</option>';
+  try {
+    const response = await fetch('http://127.0.0.1:8765/api/printers');
+    if (!response.ok) throw new Error('Printer Bridge not responding');
+    const data = await response.json();
+    select.innerHTML = '<option value="">Select USB or Bluetooth printer</option>';
+    (data.usbPrinters || []).forEach(name => {
+      const option = document.createElement('option');
+      option.value = 'usb|' + name;
+      option.textContent = 'USB · ' + name;
+      select.appendChild(option);
+    });
+    (data.bluetoothPorts || []).forEach(item => {
+      const option = document.createElement('option');
+      option.value = 'bluetooth|' + item.port;
+      option.textContent = 'Bluetooth · ' + item.port + ' · ' + item.description;
+      select.appendChild(option);
+    });
+    if (select.options.length === 1) select.options[0].textContent = 'No Windows USB printer / Bluetooth COM port found';
+    setMessage('bluetoothPrinterStatus', 'Laptop printer list refreshed. Choose USB or Bluetooth below.', false);
+  } catch (error) {
+    select.innerHTML = '<option value="">Start RSMartPrinterBridge.exe first</option>';
+    setMessage('bluetoothPrinterStatus', 'Laptop bridge not detected at 127.0.0.1:8765. Start RS MART Printer Bridge and retry.', true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function printBarcodeLabels() {
   const area = el('labelPrintArea');
   if (!area || !area.children.length) {
@@ -811,7 +850,44 @@ async function printBarcodeLabels() {
     return;
   }
 
-  // Laptop/browser fallback only. Android app printing does not open Chrome.
+  // Windows laptop: send the same 50x30mm TSPL job through the local USB/COM bridge.
+  try {
+    const chosen = (el('windowsPrinterTarget')?.value || '').split('|');
+    if (chosen.length === 2 && chosen[0] && chosen[1]) {
+      const productId = Number(el('labelProduct').value);
+      const quantity = Number(el('labelQuantity').value);
+      const product = allProducts.find(p => Number(p.id) === productId);
+      if (!product || !product.barcode) throw new Error('Prepare this product label again.');
+      const clean = value => String(value ?? '').normalize('NFKD').replace(/[^\\x20-\\x7E]/g, '').replace(/"/g, "'").trim();
+      const name = clean(product.name).slice(0, 28);
+      const barcode = clean(product.barcode);
+      const mrp = Number(product.mrp || 0).toFixed(2);
+      const selling = Number(product.selling_price || 0).toFixed(2);
+      const commands = [
+        'SIZE 50 mm,30 mm','GAP 2 mm,0 mm','DIRECTION 1','CLS',
+        'TEXT 16,12,"2",0,1,1,"' + name + '"',
+        'BARCODE 22,55,"128",92,1,0,2,4,"' + barcode + '"',
+        'TEXT 12,190,"2",0,1,1,"MRP Rs ' + mrp + '"',
+        'TEXT 220,190,"2",0,1,1,"SELL Rs ' + selling + '"',
+        'PRINT 1,' + quantity,''
+      ].join('\\r\\n');
+      let binary = '';
+      for (let i = 0; i < commands.length; i++) binary += String.fromCharCode(commands.charCodeAt(i) & 0xff);
+      const response = await fetch('http://127.0.0.1:8765/api/print', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({transport:chosen[0],target:chosen[1],dataBase64:btoa(binary)})
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Windows print failed');
+      setMessage('labelMessage', quantity + ' label(s) sent to Windows ' + chosen[0].toUpperCase() + ' printer.', false);
+      return;
+    }
+  } catch (error) {
+    setMessage('labelMessage', 'Laptop direct print failed: ' + error.message, true);
+    return;
+  }
+
+  // Browser fallback if no Windows printer target has been selected.
   const labelsHtml = area.innerHTML;
   const printWindow = window.open('', '_blank', 'width=520,height=680');
   if (!printWindow) {
