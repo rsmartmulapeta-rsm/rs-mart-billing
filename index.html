@@ -773,7 +773,7 @@ async function printBarcodeLabels() {
     setMessage('labelMessage', 'Prepare this product label again.', true);
     return;
   }
-  const clean = value => String(value ?? '').normalize('NFKD').replace(/[^\\x20-\\x7E]/g, '').replace(/"/g, "'").trim();
+  const clean = value => String(value ?? '').normalize('NFKD').replace(/[^\x20-\x7E]/g, '').replace(/"/g, "'").trim();
   const name = clean(product.name).slice(0, 28);
   const barcode = clean(product.barcode);
   const mrp = Number(product.mrp || 0).toFixed(2);
@@ -783,33 +783,37 @@ async function printBarcodeLabels() {
     'BARCODE 22,55,"128",92,1,0,2,4,"' + barcode + '"',
     'TEXT 12,190,"2",0,1,1,"MRP Rs ' + mrp + '"',
     'TEXT 220,190,"2",0,1,1,"SELL Rs ' + selling + '"',
-    'PRINT 1,' + quantity,''].join('\\r\\n');
+    'PRINT 1,' + quantity,''].join('\r\n');
   let binary = '';
-  for (let i=0;i<commands.length;i++) binary += String.fromCharCode(commands.charCodeAt(i)&0xff);
+  for (let i = 0; i < commands.length; i++) binary += String.fromCharCode(commands.charCodeAt(i) & 0xff);
   const data = btoa(binary);
   const plugin = window.Capacitor?.Plugins?.BluetoothPrinter;
   if (plugin) {
     try {
-      setMessage('labelMessage','Sending labels to connected Bluetooth printer...',false);
-      await plugin.printRaw({data});
-      setMessage('labelMessage',quantity+' label(s) sent to Bluetooth printer.',false);
-    } catch(error) {
-      setMessage('labelMessage','Bluetooth label print failed: '+(error?.message||error),true);
+      setMessage('labelMessage', 'Sending labels to connected Bluetooth printer...', false);
+      await plugin.printRaw({ data });
+      setMessage('labelMessage', quantity + ' label(s) sent to Bluetooth printer.', false);
+    } catch (error) {
+      setMessage('labelMessage', 'Bluetooth label print failed: ' + (error?.message || error), true);
     }
     return;
   }
-  const chosen=(el('windowsPrinterTarget')?.value||'').split('|');
-  if(chosen.length===2&&chosen[0]&&chosen[1]) {
+  const chosen = (el('windowsPrinterTarget')?.value || '').split('|');
+  if (chosen.length === 2 && chosen[0] && chosen[1]) {
     try {
-      const response=await fetch('http://127.0.0.1:8765/api/print',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({transport:chosen[0],target:chosen[1],dataBase64:data})});
-      const result=await response.json();
-      if(!response.ok||!result.ok)throw new Error(result.error||'Printer bridge failed');
-      setMessage('labelMessage',quantity+' label(s) sent to laptop printer.',false);
-    } catch(error) { setMessage('labelMessage','Laptop label print failed: '+(error?.message||error),true); }
+      const response = await fetch('http://127.0.0.1:8765/api/print', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({transport:chosen[0], target:chosen[1], dataBase64:data})
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || 'Printer bridge failed');
+      setMessage('labelMessage', quantity + ' label(s) sent to laptop printer.', false);
+    } catch (error) {
+      setMessage('labelMessage', 'Laptop label print failed: ' + (error?.message || error), true);
+    }
     return;
   }
-  setMessage('labelMessage','Connect Bluetooth in the RS MART Android app or select a Windows printer.',true);
+  setMessage('labelMessage', 'Connect Bluetooth in the RS MART Android app or select a Windows printer.', true);
 }
 
 function updatePurchaseTotal() {
@@ -1569,20 +1573,13 @@ async function sendReceiptToWindowsBridge() {
 
 async function printBill() {
   if (billPrintInProgress) return;
-  if (!cart.length) {
-    alert('Add products first.');
-    return;
-  }
+  if (!cart.length) { alert('Add products first.'); return; }
   billPrintInProgress = true;
   const printButton = el('printBillButton');
   if (printButton) printButton.disabled = true;
   try {
     const saved = await saveBill({ keepCartForPrint: true });
-    if (!saved) {
-      billPrintInProgress = false;
-      if (printButton) printButton.disabled = false;
-      return;
-    }
+    if (!saved) return;
     el('receiptPrintDate').textContent = 'Date: ' + new Intl.DateTimeFormat('en-IN', {
       timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short'
     }).format(new Date());
@@ -1590,7 +1587,7 @@ async function printBill() {
     const cash = Number(el('cashPaymentAmount').value || 0);
     const upi = Number(el('upiPaymentAmount').value || 0);
     el('receiptPrintPayment').textContent = 'Payment: ' + method +
-      (method === 'Cash + PhonePe' ? ' (Cash ₹' + cash.toFixed(2) + ' + PhonePe ₹' + upi.toFixed(2) + ')' : '');
+      (method === 'Cash + PhonePe' ? ' (Cash Rs ' + cash.toFixed(2) + ' + PhonePe Rs ' + upi.toFixed(2) + ')' : '');
     let printFinished = false;
     const finishPrintedBill = () => {
       if (printFinished) return;
@@ -1601,73 +1598,50 @@ async function printBill() {
       el('payment').value = 'Cash';
       el('cashPaymentAmount').value = '';
       el('upiPaymentAmount').value = '';
-      
-
-
-
-updateSplitPaymentFields();
+      updateSplitPaymentFields();
       billPrintInProgress = false;
       if (printButton) printButton.disabled = false;
-      setMessage('paymentStatus', 'Bill saved successfully. Print dialog closed.', false);
       if (document.getElementById('salesHistoryBox')) showSalesHistory();
     };
     const nativePrinter = window.Capacitor?.Plugins?.BluetoothPrinter;
     if (nativePrinter) {
       const section = el('billDetailsSection').cloneNode(true);
       section.querySelectorAll('.no-print,button').forEach(node => node.remove());
-      let receiptText = (section.innerText || section.textContent || '')
-        .replace(/₹/g,'Rs ').replace(/×/g,' x ').replace(/–|—/g,'-')
-        .replace(/[\\t ]+/g,' ').split('\\n').map(line=>line.trim()).filter(Boolean).join('\\n');
+      section.querySelectorAll('tr').forEach(row => {
+        const last = row.lastElementChild;
+        if (last && (last.textContent.trim() === 'Remove' || last.querySelector('button'))) last.remove();
+      });
+      const receiptText = (section.innerText || section.textContent || '')
+        .replace(/₹/g, 'Rs ').replace(/×/g, ' x ').replace(/–|—/g, '-')
+        .replace(/[\t ]+/g, ' ').split('\n').map(line => line.trim()).filter(Boolean).join('\n');
       const encoder = new TextEncoder();
       const payload = new Uint8Array([0x1b,0x40,0x1b,0x61,0x01,0x1b,0x45,0x01,
-        ...encoder.encode('RS MART\\nEVERY DAY SHOPPING\\n'),
+        ...encoder.encode('RS MART\nEVERY DAY SHOPPING\n'),
         0x1b,0x45,0x00,0x1b,0x61,0x00,
-        ...encoder.encode(receiptText+'\\n\\nThank you for shopping!\\n'),
+        ...encoder.encode(receiptText + '\n\nThank you for shopping!\n'),
         0x1b,0x64,0x04,0x1d,0x56,0x00]);
-      let binary=''; for(let i=0;i<payload.length;i++)binary+=String.fromCharCode(payload[i]);
-      await nativePrinter.printRaw({data:btoa(binary)});
+      let binary = '';
+      for (let i = 0; i < payload.length; i++) binary += String.fromCharCode(payload[i]);
+      await nativePrinter.printRaw({ data: btoa(binary) });
       finishPrintedBill();
-      setMessage('paymentStatus','Bill saved and sent to connected Android Bluetooth printer.',false);
+      setMessage('paymentStatus', 'Bill saved and sent to connected Android Bluetooth printer.', false);
     } else {
-    const windowsTarget = el('windowsPrinterTarget')?.value || '';
-    if (windowsTarget) {
-      try {
+      const windowsTarget = el('windowsPrinterTarget')?.value || '';
+      if (windowsTarget) {
         await sendReceiptToWindowsBridge();
         finishPrintedBill();
         setMessage('paymentStatus', 'Bill saved and sent to the selected Windows printer.', false);
-      } catch (bridgeError) {
-        throw new Error('Direct laptop printing failed: ' + bridgeError.message);
+      } else {
+        window.addEventListener('afterprint', finishPrintedBill);
+        window.print();
       }
-    } else {
-      window.addEventListener('afterprint', finishPrintedBill);
-      window.print();
-    }
     }
   } catch (error) {
     billPrintInProgress = false;
     if (printButton) printButton.disabled = false;
-    setMessage('paymentStatus', 'Bill print failed: ' + error.message, true);
+    setMessage('paymentStatus', 'Bill saved if save completed, but print failed: ' + error.message, true);
   }
 }
-
-      try {
-        await sendReceiptToWindowsBridge();
-        finishPrintedBill();
-        setMessage('paymentStatus', 'Bill saved and sent to the selected Windows printer.', false);
-      } catch (bridgeError) {
-        throw new Error('Direct laptop printing failed: ' + bridgeError.message);
-      }
-    } else {
-      window.addEventListener('afterprint', finishPrintedBill);
-      window.print();
-    }
-  } catch (error) {
-    billPrintInProgress = false;
-    if (printButton) printButton.disabled = false;
-    setMessage('paymentStatus', 'Bill print failed: ' + error.message, true);
-  }
-}
-
 
 async function loadOnlineOrdersFromBilling() {
   const box=el('onlineOrdersBillingList');
