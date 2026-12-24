@@ -1,0 +1,104 @@
+name: Build RS MART Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/bluetooth-printer-foundation
+    paths:
+      - 'index.html'
+      - 'shop.html'
+      - 'manifest.webmanifest'
+      - 'icon.svg'
+      - 'android/**'
+      - 'package.json'
+      - 'capacitor.config.json'
+      - 'scripts/**'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Capacitor dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare web assets
+        run: npm run mobile:assets
+
+      - name: Preserve RS MART native Bluetooth source
+        run: |
+          mkdir -p /tmp/rs-mart-native/com/rsmart/billing
+          cp android/app/src/main/java/com/rsmart/billing/BluetoothPrinterPlugin.java /tmp/rs-mart-native/com/rsmart/billing/
+          cp android/app/src/main/java/com/rsmart/billing/MainActivity.java /tmp/rs-mart-native/com/rsmart/billing/
+
+      - name: Generate clean Capacitor Android project
+        run: |
+          rm -rf android
+          npx cap add android
+
+      - name: Install RS MART Bluetooth plugin
+        run: |
+          mkdir -p android/app/src/main/java/com/rsmart/billing
+          cp /tmp/rs-mart-native/com/rsmart/billing/*.java android/app/src/main/java/com/rsmart/billing/
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          tree = ET.parse(path)
+          root = tree.getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          existing = {node.get(ns + "name") for node in root.findall("uses-permission")}
+          for permission, max_sdk in [
+              ("android.permission.BLUETOOTH", "30"),
+              ("android.permission.BLUETOOTH_ADMIN", "30"),
+              ("android.permission.BLUETOOTH_CONNECT", None),
+          ]:
+              if permission not in existing:
+                  node = ET.Element("uses-permission")
+                  node.set(ns + "name", permission)
+                  if max_sdk:
+                      node.set(ns + "maxSdkVersion", max_sdk)
+                  root.insert(0, node)
+          if not any(node.get(ns + "name") == "android.hardware.bluetooth" for node in root.findall("uses-feature")):
+              node = ET.Element("uses-feature")
+              node.set(ns + "name", "android.hardware.bluetooth")
+              node.set(ns + "required", "false")
+              root.insert(0, node)
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree.write(path, encoding="utf-8", xml_declaration=True)
+          PY
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rs-mart-android-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
