@@ -115,6 +115,16 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   <section class="card no-print" id="dailySalesReportAccess" style="display:block!important;visibility:visible!important">
     <button type="button" id="dailySalesReportMainButton" onclick="showDailyReport()" style="display:block!important;width:100%;background:#16833b;color:#fff;font-weight:bold;padding:14px">DAILY SALES REPORT</button>
   </section>
+
+  <section class="card no-print" id="windowsPrinterBridgeSection">
+    <h2>Printer Connection – Laptop</h2>
+    <p class="small">Start RS MART Printer Bridge on the Windows laptop, then find and select the XP-F600 USB printer or its Bluetooth COM port. Mobile Bluetooth uses the installed Android app.</p>
+    <button type="button" id="findWindowsPrintersButton" onclick="refreshWindowsPrinterTargets()" style="background:#1769aa">Find Laptop Printers</button>
+    <select id="windowsPrinterTarget" aria-label="Windows printer">
+      <option value="">Select a Windows printer</option>
+    </select>
+    <p id="windowsPrinterStatus" class="small" role="status">Laptop printer not checked yet.</p>
+  </section>
   <section class="card" id="productListSection">
     <h2>Product List</h2>
     <button type="button" id="refreshButton" onclick="loadProducts()">Refresh Products</button>
@@ -1556,6 +1566,66 @@ function updateSplitPaymentFields() {
   el('billCustomer').style.display = el('payment').value === 'Customer Credit' ? 'block' : 'none';
 }
 let billPrintInProgress = false;
+async function refreshWindowsPrinterTargets() {
+  const select = el('windowsPrinterTarget');
+  const button = el('findWindowsPrintersButton');
+  const status = el('windowsPrinterStatus');
+  if (!select || !button || !status) return;
+  button.disabled = true;
+  status.textContent = 'Searching laptop printers...';
+  try {
+    const response = await fetch('http://127.0.0.1:8765/api/printers');
+    if (!response.ok) throw new Error('Bridge returned HTTP ' + response.status);
+    const data = await response.json();
+    select.replaceChildren(new Option('Select a Windows printer', ''));
+    (data.usbPrinters || []).forEach(name => select.add(new Option('USB · ' + name, 'usb|' + name)));
+    (data.bluetoothPorts || []).forEach(item => select.add(new Option('Bluetooth · ' + item.port + ' · ' + item.description, 'bluetooth|' + item.port)));
+    status.textContent = select.options.length > 1
+      ? 'Found ' + (select.options.length - 1) + ' laptop printer target(s).'
+      : 'No Windows printer or Bluetooth COM port found.';
+  } catch (error) {
+    select.replaceChildren(new Option('Start RS MART Printer Bridge first', ''));
+    status.textContent = 'Laptop bridge not detected. ' + (error.message || error);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function sendReceiptToWindowsBridge() {
+  const selected = (el('windowsPrinterTarget')?.value || '').split('|');
+  if (selected.length !== 2 || !selected[0] || !selected[1]) return false;
+  const section = el('billDetailsSection').cloneNode(true);
+  section.querySelectorAll('.no-print,button').forEach(node => node.remove());
+  let lines = (section.innerText || section.textContent || '')
+    .replace(/₹/g, 'Rs ').replace(/×/g, ' x ').replace(/–|—/g, '-')
+    .replace(/[^\x20-\x7E\n]/g, '').split('\n')
+    .map(line => line.replace(/[\t ]+/g, ' ').trim()).filter(Boolean);
+  const encoder = new TextEncoder();
+  const wrap = (line, width=42) => {
+    const out=[];
+    while(line.length>width){ out.push(line.slice(0,width)); line=line.slice(width); }
+    if(line) out.push(line);
+    return out;
+  };
+  lines = lines.flatMap(line => wrap(line));
+  const bytes = new Uint8Array([
+    0x1b,0x40,0x1b,0x61,0x01,0x1b,0x45,0x01,
+    ...encoder.encode('RS MART\nEVERY DAY SHOPPING\n'),
+    0x1b,0x45,0x00,0x1b,0x61,0x00,
+    ...encoder.encode(lines.join('\n')+'\n\nThank you for shopping!\n'),
+    0x1b,0x64,0x04,0x1d,0x56,0x00
+  ]);
+  let binary='';
+  for(let i=0;i<bytes.length;i++) binary+=String.fromCharCode(bytes[i]);
+  const response=await fetch('http://127.0.0.1:8765/api/print',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({transport:selected[0],target:selected[1],dataBase64:btoa(binary)})
+  });
+  const result=await response.json();
+  if(!response.ok||!result.ok) throw new Error(result.error||'Printer bridge failed');
+  return true;
+}
+
 async function printBill() {
   if (billPrintInProgress) return;
   if (!cart.length) {
@@ -1591,6 +1661,36 @@ async function printBill() {
       el('cashPaymentAmount').value = '';
       el('upiPaymentAmount').value = '';
       
+
+
+
+updateSplitPaymentFields();
+      billPrintInProgress = false;
+      if (printButton) printButton.disabled = false;
+      setMessage('paymentStatus', 'Bill saved successfully. Print dialog closed.', false);
+      if (document.getElementById('salesHistoryBox')) showSalesHistory();
+    };
+    const windowsTarget = el('windowsPrinterTarget')?.value || '';
+    if (windowsTarget) {
+      try {
+        await sendReceiptToWindowsBridge();
+        finishPrintedBill();
+        setMessage('paymentStatus', 'Bill saved and sent to the selected Windows printer.', false);
+      } catch (bridgeError) {
+        throw new Error('Direct laptop printing failed: ' + bridgeError.message);
+      }
+    } else {
+      window.addEventListener('afterprint', finishPrintedBill);
+      window.print();
+    }
+  } catch (error) {
+    billPrintInProgress = false;
+    if (printButton) printButton.disabled = false;
+    setMessage('paymentStatus', 'Bill print failed: ' + error.message, true);
+  }
+}
+
+
 async function loadOnlineOrdersFromBilling() {
   const box=el('onlineOrdersBillingList');
   if(!box)return;
@@ -1657,22 +1757,6 @@ async function convertOnlineOrderToBillingSale(orderId) {
   }
 }
 
-
-
-updateSplitPaymentFields();
-      billPrintInProgress = false;
-      if (printButton) printButton.disabled = false;
-      setMessage('paymentStatus', 'Bill saved successfully. Print dialog closed.', false);
-      if (document.getElementById('salesHistoryBox')) showSalesHistory();
-    };
-    window.addEventListener('afterprint', finishPrintedBill);
-    window.print();
-  } catch (error) {
-    billPrintInProgress = false;
-    if (printButton) printButton.disabled = false;
-    setMessage('paymentStatus', 'Bill print failed: ' + error.message, true);
-  }
-}
 
 function setProfitDateDefaults() {
   const indiaParts = new Intl.DateTimeFormat('en-CA', {
