@@ -1,0 +1,8 @@
+{
+  "appId": "com.rsmart.billing",
+  "appName": "RS MART",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
