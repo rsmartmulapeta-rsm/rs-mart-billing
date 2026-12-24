@@ -756,68 +756,85 @@ async function prepareBarcodeLabels() {
   }
 }
 
-function printBarcodeLabels() {
+async function printBarcodeLabels() {
   const area = el('labelPrintArea');
   if (!area || !area.children.length) {
     setMessage('labelMessage', 'Prepare labels first.', true);
     return;
   }
 
-  // Open synchronously from the button click so the browser does not block the print window.
+  const plugin = window.Capacitor && window.Capacitor.Plugins &&
+    window.Capacitor.Plugins.BluetoothPrinter;
+
+  // Android app: send TSPL label commands over the connected Bluetooth SPP printer.
+  // 50 x 30 mm at 203 dpi = approximately 400 x 240 dots.
+  if (plugin) {
+    const productId = Number(el('labelProduct').value);
+    const quantity = Number(el('labelQuantity').value);
+    const product = allProducts.find(p => Number(p.id) === productId);
+    if (!product || !product.barcode) {
+      setMessage('labelMessage', 'Prepare the product label again before printing.', true);
+      return;
+    }
+    const clean = value => String(value ?? '').normalize('NFKD')
+      .replace(/[^\\x20-\\x7E]/g, '').replace(/"/g, "'").trim();
+    const name = clean(product.name).slice(0, 28);
+    const barcode = clean(product.barcode);
+    if (!barcode) {
+      setMessage('labelMessage', 'This product has no barcode. Prepare labels again.', true);
+      return;
+    }
+    const mrp = Number(product.mrp || 0).toFixed(2);
+    const selling = Number(product.selling_price || 0).toFixed(2);
+    const commands = [
+      'SIZE 50 mm,30 mm',
+      'GAP 2 mm,0 mm',
+      'DIRECTION 1',
+      'CLS',
+      'TEXT 16,12,"2",0,1,1,"' + name + '"',
+      'BARCODE 22,55,"128",92,1,0,2,4,"' + barcode + '"',
+      'TEXT 12,190,"2",0,1,1,"MRP Rs ' + mrp + '"',
+      'TEXT 220,190,"2",0,1,1,"SELL Rs ' + selling + '"',
+      'PRINT 1,' + quantity,
+      ''
+    ].join('\\r\\n');
+    let binary = '';
+    for (let i = 0; i < commands.length; i++) binary += String.fromCharCode(commands.charCodeAt(i) & 0xff);
+    try {
+      setMessage('labelMessage', 'Sending ' + quantity + ' label(s) directly to Bluetooth printer...', false);
+      await plugin.printRaw({ data: btoa(binary) });
+      setMessage('labelMessage', quantity + ' label(s) sent directly to the connected Bluetooth printer.', false);
+    } catch (error) {
+      setMessage('labelMessage', 'Bluetooth label print failed. Open Bluetooth Printer, connect Printer 001-F1AB, then retry. ' +
+        (error && error.message ? error.message : ''), true);
+    }
+    return;
+  }
+
+  // Laptop/browser fallback only. Android app printing does not open Chrome.
+  const labelsHtml = area.innerHTML;
   const printWindow = window.open('', '_blank', 'width=520,height=680');
   if (!printWindow) {
     setMessage('labelMessage', 'Print window blocked. Allow pop-ups for RS MART and try again.', true);
     return;
   }
-
-  const labelsHtml = area.innerHTML;
   const printDocument = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RS MART Barcode Labels</title>
+<html lang="en"><head><meta charset="UTF-8"><title>RS MART Barcode Labels</title>
 <style>
-  @page { size: 50mm 30mm; margin: 0; }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; width: 50mm; background: #fff; color: #000; }
-  body { font-family: Arial, sans-serif; }
-  .barcode-label {
-    width: 50mm; height: 30mm; padding: 1.5mm 2mm;
-    display: flex; flex-direction: column; align-items: center;
-    overflow: hidden; page-break-after: always; break-after: page;
-    text-align: center; color: #000; background: #fff;
-  }
-  .barcode-label:last-child { page-break-after: auto; break-after: auto; }
-  .label-name {
-    width: 100%; margin: 0 0 1mm; font-size: 9pt; line-height: 1.15;
-    font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .barcode-label svg { display: block; width: 44mm !important; height: 14mm !important; max-width: 44mm; }
-  .label-prices {
-    width: 100%; display: flex; justify-content: space-between;
-    margin-top: .5mm; font-size: 8pt; line-height: 1.1;
-  }
-  @media screen {
-    body { background: #eee; }
-    .barcode-label { margin: 8px auto; box-shadow: 0 1px 5px #999; }
-  }
-</style>
-</head>
-<body>${labelsHtml}
-<script>
-  window.addEventListener('afterprint', () => window.close());
-  window.addEventListener('load', () => {
-    setTimeout(() => { window.focus(); window.print(); }, 350);
-  });
-<\/script>
-</body>
-</html>`;
-
+@page{size:50mm 30mm;margin:0}*{box-sizing:border-box}
+html,body{margin:0;padding:0;width:50mm;background:#fff;color:#000;font-family:Arial,sans-serif}
+.barcode-label{width:50mm;height:30mm;padding:1.5mm 2mm;display:flex;flex-direction:column;align-items:center;overflow:hidden;page-break-after:always;break-after:page;text-align:center}
+.barcode-label:last-child{page-break-after:auto;break-after:auto}
+.label-name{width:100%;margin:0 0 1mm;font-size:9pt;line-height:1.15;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.barcode-label svg{display:block;width:44mm!important;height:14mm!important;max-width:44mm}
+.label-prices{width:100%;display:flex;justify-content:space-between;margin-top:.5mm;font-size:8pt;line-height:1.1}
+</style></head><body>${labelsHtml}
+<script>window.addEventListener('load',()=>setTimeout(()=>{window.focus();window.print()},350));<\\/script>
+</body></html>`;
   printWindow.document.open();
   printWindow.document.write(printDocument);
   printWindow.document.close();
-  setMessage('labelMessage', 'Print window opened. Select your label printer and set 50 × 30 mm paper, 100% scale, and no margins.', false);
+  setMessage('labelMessage', 'Laptop print window opened. Set 50 × 30 mm paper and no margins.', false);
 }
 
 async function saveProduct() {
