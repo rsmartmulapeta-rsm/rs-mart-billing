@@ -2579,7 +2579,7 @@ db.auth.onAuthStateChange((event, session) => {
     const plugin=nativePrinter();if(!plugin){status.textContent='Open RS MART Android app to connect Bluetooth.';return;}
     if(!select.value){status.textContent='Select a paired printer first.';return;}
     connectButton.disabled=true;status.textContent='Connecting...';
-    try{const result=await plugin.connect({address:select.value});status.textContent='Connected to '+(result.name||'printer')+'.';}
+    try{const result=await plugin.connect({address:select.value});localStorage.setItem('rsmartLastBluetoothPrinter',select.value);status.textContent='Connected to '+(result.name||'printer')+'.';}
     catch(e){status.textContent=e?.message||'Printer connection failed.';}
     finally{connectButton.disabled=false;}
   });
@@ -2588,6 +2588,19 @@ db.auth.onAuthStateChange((event, session) => {
     disconnectButton.disabled=true;try{await plugin.disconnect();status.textContent='Printer disconnected.';}
     catch(e){status.textContent=e?.message||'Disconnect failed.';}finally{disconnectButton.disabled=false;}
   });
+  (async()=>{
+    const plugin=nativePrinter();const last=localStorage.getItem('rsmartLastBluetoothPrinter');
+    if(!plugin||!last)return;
+    try{
+      status.textContent='Reconnecting to saved Bluetooth printer...';
+      const result=await plugin.listPairedDevices();
+      const match=(result.devices||[]).find(d=>d.address===last);
+      if(!match){status.textContent='Saved printer is not paired. Tap Find Paired Printers.';return;}
+      select.value=last;
+      const connected=await plugin.connect({address:last});
+      status.textContent='Reconnected to '+(connected.name||match.name||'printer')+'.';
+    }catch(e){status.textContent='Auto-reconnect failed: '+(e?.message||e)+'. Tap Connect Selected Printer.';}
+  })();
 })();
 </script>
 </body>
