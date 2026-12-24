@@ -1,0 +1,25 @@
+name: Build RS MART Windows Printer Bridge
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/bluetooth-printer-foundation]
+    paths:
+      - 'windows-bridge/**'
+      - '.github/workflows/windows-printer-bridge.yml'
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install bridge dependencies
+        run: pip install -r windows-bridge/requirements.txt
+      - name: Package Windows bridge
+        run: pyinstaller --onefile --console --name RSMartPrinterBridge --collect-all serial windows-bridge/bridge.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rs-mart-windows-printer-bridge
+          path: dist/RSMartPrinterBridge.exe
+          if-no-files-found: error
