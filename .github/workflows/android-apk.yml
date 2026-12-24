@@ -1,0 +1,76 @@
+name: Build RS MART Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'index.html'
+      - 'shop.html'
+      - 'icon.svg'
+      - 'manifest.webmanifest'
+      - 'sw.js'
+      - 'package.json'
+      - 'capacitor.config.json'
+      - 'android/**'
+      - '.github/workflows/android-apk.yml'
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare web assets
+        run: |
+          mkdir -p www
+          cp index.html shop.html icon.svg manifest.webmanifest sw.js www/
+      - name: Install Capacitor
+        run: |
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap add android
+      - name: Install Bluetooth printer plugin
+        run: |
+          mkdir -p android/app/src/main/java/com/rsmart/billing
+          cp android/BluetoothPrinterPlugin.java android/app/src/main/java/com/rsmart/billing/BluetoothPrinterPlugin.java
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android/app/src/main/java/com/rsmart/billing/MainActivity.java')
+          s=p.read_text()
+          if 'BluetoothPrinterPlugin' not in s:
+              s=s.replace('import com.getcapacitor.BridgeActivity;', 'import com.getcapacitor.BridgeActivity;\nimport com.rsmart.billing.BluetoothPrinterPlugin;')
+              s=s.replace('public class MainActivity extends BridgeActivity {', 'public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        registerPlugin(BluetoothPrinterPlugin.class);\n        super.onCreate(savedInstanceState);\n    }')
+              p.write_text(s)
+          m=Path('android/app/src/main/AndroidManifest.xml')
+          manifest=m.read_text()
+          permissions='''    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />\n    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\n'''
+          if 'android.permission.BLUETOOTH_CONNECT' not in manifest:
+              manifest=manifest.replace('<application', permissions+'    <application', 1)
+              m.write_text(manifest)
+          PY
+      - name: Sync Capacitor
+        run: npx cap sync android
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RS-MART-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
