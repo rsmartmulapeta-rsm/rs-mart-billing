@@ -115,6 +115,22 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   <section class="card no-print" id="dailySalesReportAccess" style="display:block!important;visibility:visible!important">
     <button type="button" id="dailySalesReportMainButton" onclick="showDailyReport()" style="display:block!important;width:100%;background:#16833b;color:#fff;font-weight:bold;padding:14px">DAILY SALES REPORT</button>
   </section>
+
+  <section class="card no-print" id="bluetoothPrinterSettings" style="margin-top:14px">
+    <h2>Bluetooth Printer</h2>
+    <p class="small">Android app only: pair your printer in Android Bluetooth Settings first, then select it here. Browser printing remains available as a fallback.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+      <button type="button" id="refreshPairedPrintersButton">Find Paired Printers</button>
+      <button type="button" id="disconnectBluetoothPrinterButton" style="background:#555">Disconnect</button>
+    </div>
+    <label for="pairedPrinterSelect">Paired printer</label>
+    <select id="pairedPrinterSelect" style="width:100%;margin:6px 0">
+      <option value="">Tap Find Paired Printers</option>
+    </select>
+    <button type="button" id="connectBluetoothPrinterButton" style="width:100%">Connect Selected Printer</button>
+    <p id="bluetoothPrinterStatus" class="small" role="status" aria-live="polite">Not connected. No automatic printing will occur.</p>
+  </section>
+
   <section class="card" id="productListSection">
     <h2>Product List</h2>
     <button type="button" id="refreshButton" onclick="loadProducts()">Refresh Products</button>
@@ -2517,5 +2533,88 @@ db.auth.onAuthStateChange((event, session) => {
 
 </script>
 
+
+<script>
+(function initBluetoothPrinterSettings() {
+  const status = document.getElementById('bluetoothPrinterStatus');
+  const select = document.getElementById('pairedPrinterSelect');
+  const findButton = document.getElementById('refreshPairedPrintersButton');
+  const connectButton = document.getElementById('connectBluetoothPrinterButton');
+  const disconnectButton = document.getElementById('disconnectBluetoothPrinterButton');
+  if (!status || !select || !findButton || !connectButton || !disconnectButton) return;
+
+  const nativePrinter = () => window.Capacitor && window.Capacitor.Plugins &&
+    window.Capacitor.Plugins.BluetoothPrinter;
+
+  findButton.addEventListener('click', async () => {
+    const plugin = nativePrinter();
+    if (!plugin) {
+      status.textContent = 'Bluetooth direct connection is available in the RS MART Android app only. Use browser print on this device.';
+      return;
+    }
+    findButton.disabled = true;
+    status.textContent = 'Checking paired Bluetooth devices...';
+    try {
+      const result = await plugin.listPairedDevices();
+      const devices = result.devices || [];
+      select.replaceChildren();
+      if (!devices.length) {
+        select.add(new Option('No paired devices found', ''));
+        status.textContent = 'No paired devices. Pair the printer in Android Settings > Bluetooth, then search again.';
+      } else {
+        select.add(new Option('Select a printer', ''));
+        devices.forEach(device => {
+          const label = (device.name || 'Bluetooth device') + ' — ' + device.address;
+          select.add(new Option(label, device.address));
+        });
+        status.textContent = devices.length + ' paired device(s) found. Select your printer and connect.';
+      }
+    } catch (error) {
+      status.textContent = error && error.message ? error.message : 'Could not list paired devices.';
+    } finally {
+      findButton.disabled = false;
+    }
+  });
+
+  connectButton.addEventListener('click', async () => {
+    const plugin = nativePrinter();
+    if (!plugin) {
+      status.textContent = 'Open RS MART in the Android app to use Bluetooth direct connection.';
+      return;
+    }
+    if (!select.value) {
+      status.textContent = 'Select a paired printer first.';
+      return;
+    }
+    connectButton.disabled = true;
+    status.textContent = 'Connecting...';
+    try {
+      const result = await plugin.connect({ address: select.value });
+      status.textContent = 'Connected to ' + (result.name || 'printer') + '. Printing still requires a supported printer command profile.';
+    } catch (error) {
+      status.textContent = error && error.message ? error.message : 'Printer connection failed.';
+    } finally {
+      connectButton.disabled = false;
+    }
+  });
+
+  disconnectButton.addEventListener('click', async () => {
+    const plugin = nativePrinter();
+    if (!plugin) {
+      status.textContent = 'No native Bluetooth connection is active in this browser.';
+      return;
+    }
+    disconnectButton.disabled = true;
+    try {
+      await plugin.disconnect();
+      status.textContent = 'Printer disconnected.';
+    } catch (error) {
+      status.textContent = error && error.message ? error.message : 'Disconnect failed.';
+    } finally {
+      disconnectButton.disabled = false;
+    }
+  });
+})();
+</script>
 </body>
 </html>
