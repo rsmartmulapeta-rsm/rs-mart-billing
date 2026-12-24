@@ -858,7 +858,7 @@ async function printBarcodeLabels() {
       const quantity = Number(el('labelQuantity').value);
       const product = allProducts.find(p => Number(p.id) === productId);
       if (!product || !product.barcode) throw new Error('Prepare this product label again.');
-      const clean = value => String(value ?? '').normalize('NFKD').replace(/[^\\x20-\\x7E]/g, '').replace(/"/g, "'").trim();
+      const clean = value => String(value ?? '').normalize('NFKD').replace(/[^\x20-\x7E]/g, '').replace(/"/g, "'").trim();
       const name = clean(product.name).slice(0, 28);
       const barcode = clean(product.barcode);
       const mrp = Number(product.mrp || 0).toFixed(2);
