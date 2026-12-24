@@ -1574,8 +1574,10 @@ function updateSplitPaymentFields() {
 let billPrintInProgress = false;
 async function printBill() {
   if (billPrintInProgress) return;
-  if (!cart.length) {
-    alert('Add products first.');
+  if (!cart.length) { alert('Add products first.'); return; }
+  const plugin = window.Capacitor?.Plugins?.BluetoothPrinter;
+  if (!plugin) {
+    setMessage('paymentStatus', 'Direct Bluetooth printing is available only in the installed RS MART Android app. Please open the Android app.', true);
     return;
   }
   billPrintInProgress = true;
@@ -1583,11 +1585,7 @@ async function printBill() {
   if (printButton) printButton.disabled = true;
   try {
     const saved = await saveBill({ keepCartForPrint: true });
-    if (!saved) {
-      billPrintInProgress = false;
-      if (printButton) printButton.disabled = false;
-      return;
-    }
+    if (!saved) return;
     el('receiptPrintDate').textContent = 'Date: ' + new Intl.DateTimeFormat('en-IN', {
       timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short'
     }).format(new Date());
@@ -1595,18 +1593,45 @@ async function printBill() {
     const cash = Number(el('cashPaymentAmount').value || 0);
     const upi = Number(el('upiPaymentAmount').value || 0);
     el('receiptPrintPayment').textContent = 'Payment: ' + method +
-      (method === 'Cash + PhonePe' ? ' (Cash ₹' + cash.toFixed(2) + ' + PhonePe ₹' + upi.toFixed(2) + ')' : '');
-    let printFinished = false;
-    const finishPrintedBill = () => {
-      if (printFinished) return;
-      printFinished = true;
-      window.removeEventListener('afterprint', finishPrintedBill);
-      cart = [];
-      render();
-      el('payment').value = 'Cash';
-      el('cashPaymentAmount').value = '';
-      el('upiPaymentAmount').value = '';
-      
+      (method === 'Cash + PhonePe' ? ' (Cash Rs ' + cash.toFixed(2) + ' + PhonePe Rs ' + upi.toFixed(2) + ')' : '');
+
+    const section = el('billDetailsSection').cloneNode(true);
+    section.querySelectorAll('.no-print').forEach(node => node.remove());
+    section.querySelectorAll('tr').forEach(row => {
+      const last = row.lastElementChild;
+      if (last && (last.textContent.trim() === 'Remove' || last.querySelector('button'))) last.remove();
+    });
+    let receiptText = (section.innerText || section.textContent || '')
+      .replace(/₹/g, 'Rs ')
+      .replace(/[\t ]+/g, ' ')
+      .split('\n').map(line => line.trim()).filter(Boolean).join('\n');
+    receiptText = receiptText.replace(/\bRemove\b/g, '');
+    const encoder = new TextEncoder();
+    const payload = new Uint8Array([0x1b,0x40,0x1b,0x61,0x01,0x1b,0x45,0x01,
+      ...encoder.encode('RS MART\nEVERY DAY SHOPPING\n'),
+      0x1b,0x45,0x00,0x1b,0x61,0x00,
+      ...encoder.encode(receiptText + '\n\nThank you for shopping!\n'),
+      0x1b,0x64,0x04,0x1d,0x56,0x00]);
+    let binary = '';
+    for (let i = 0; i < payload.length; i++) binary += String.fromCharCode(payload[i]);
+    await plugin.printRaw({ data: btoa(binary) });
+
+    cart = [];
+    render();
+    el('payment').value = 'Cash';
+    el('cashPaymentAmount').value = '';
+    el('upiPaymentAmount').value = '';
+    updateSplitPaymentFields();
+    setMessage('paymentStatus', 'Bill saved and sent directly to the connected Bluetooth printer.', false);
+    if (document.getElementById('salesHistoryBox')) showSalesHistory();
+  } catch (error) {
+    setMessage('paymentStatus', 'Bill was saved if save completed, but direct printing failed: ' + (error?.message || error), true);
+  } finally {
+    billPrintInProgress = false;
+    if (printButton) printButton.disabled = false;
+  }
+}
+
 async function loadOnlineOrdersFromBilling() {
   const box=el('onlineOrdersBillingList');
   if(!box)return;
@@ -1670,23 +1695,6 @@ async function convertOnlineOrderToBillingSale(orderId) {
     if(document.getElementById('salesHistoryBox'))await showSalesHistory();
   } catch(error) {
     alert('Could not create billing sale: '+error.message);
-  }
-}
-
-
-
-updateSplitPaymentFields();
-      billPrintInProgress = false;
-      if (printButton) printButton.disabled = false;
-      setMessage('paymentStatus', 'Bill saved successfully. Print dialog closed.', false);
-      if (document.getElementById('salesHistoryBox')) showSalesHistory();
-    };
-    window.addEventListener('afterprint', finishPrintedBill);
-    window.print();
-  } catch (error) {
-    billPrintInProgress = false;
-    if (printButton) printButton.disabled = false;
-    setMessage('paymentStatus', 'Bill print failed: ' + error.message, true);
   }
 }
 
