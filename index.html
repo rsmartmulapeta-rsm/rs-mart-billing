@@ -708,7 +708,7 @@ function setMessage(id, message, isError) {
   node.className = isError ? 'error' : 'status';
 }
 
-async async function prepareBarcodeLabels() {
+async function prepareBarcodeLabels() {
   const button = el('prepareLabelsButton');
   const productId = Number(el('labelProduct').value);
   const quantity = Number(el('labelQuantity').value);
@@ -797,7 +797,7 @@ async function printBarcodeLabels() {
       'TEXT 220,190,"2",0,1,1,"SELL Rs ' + selling + '"',
       'PRINT 1,' + quantity,
       ''
-    ].join('\\r\\n');
+    ].join('\r\n');
     let binary = '';
     for (let i = 0; i < commands.length; i++) binary += String.fromCharCode(commands.charCodeAt(i) & 0xff);
     try {
