@@ -2126,6 +2126,7 @@ function newBill() {
 }
 
 async function initRsMartApp() {
+  await refreshWindowsPrinterTargets();
   await loadCategories();
   setProfitDateDefaults();
   await loadProducts();
