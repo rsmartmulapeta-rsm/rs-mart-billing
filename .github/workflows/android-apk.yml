@@ -12,6 +12,7 @@ on:
       - 'package.json'
       - 'capacitor.config.json'
       - 'android/**'
+      - 'native/**'
       - '.github/workflows/android-apk.yml'
     branches: [main]
 
