@@ -70,7 +70,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   <form id="otpRequestForm">
     <label for="loginEmail">Admin Gmail</label>
     <input id="loginEmail" type="email" autocomplete="username" value="rsmart.mulapeta@gmail.com" required>
-    <button id="sendOtpButton" type="button" style="width:100%;margin-top:10px">Send Gmail OTP</button>
+    <button id="sendOtpButton" type="button" onclick="sendRsMartOtp(event)" style="width:100%;margin-top:10px">Send Gmail OTP</button>
   </form>
   <button id="forgotPasswordButton" type="button" onclick="requestRsMartPasswordReset()" style="width:100%;margin-top:8px;background:#555">Forgot Password? Send Recovery OTP</button>
   <form id="otpVerifyForm" style="display:none;margin-top:14px">
@@ -600,10 +600,6 @@ async function rsMartLogout() {
 }
 
 document.getElementById('otpRequestForm').addEventListener('submit', sendRsMartOtp);
-document.getElementById('sendOtpButton').addEventListener('click', (event) => {
-  event.preventDefault();
-  sendRsMartOtp(event);
-});
 document.getElementById('otpVerifyForm').addEventListener('submit', verifyRsMartOtp);
 document.getElementById('resendOtpButton').addEventListener('click', sendRsMartOtp);
 document.getElementById('recoveryOtpForm').addEventListener('submit', verifyRsMartRecoveryOtp);
