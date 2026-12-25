@@ -374,6 +374,10 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 const SUPABASE_URL = 'https://dzrujnsdcbhjdhalivqd.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD';
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// Isolated client for login OTP: avoids waiting behind the billing app's persisted auth-session lock.
+const otpClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { storageKey: 'rsmart-otp-request', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+});
 const RS_MART_ADMIN_EMAIL = 'rsmart.mulapeta@gmail.com';
 let appStarted = false;
 let crossDeviceSyncTimer = null;
@@ -444,7 +448,7 @@ async function sendRsMartOtp(event) {
   message.className = 'status';
   message.textContent = 'Sending OTP to your Gmail...';
   try {
-    const otpRequest = db.auth.signInWithOtp({
+    const otpRequest = otpClient.auth.signInWithOtp({
       email,
       options: { shouldCreateUser: false }
     });
