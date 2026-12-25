@@ -1,0 +1,2521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RS MART Billing</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5f5;font-family:Arial,sans-serif;color:#222}
+body:not(.authenticated)>:not(#loginScreen){display:none!important}
+#loginScreen{display:block!important}
+body.authenticated #loginScreen{display:none!important}
+header{background:#f28c28;color:#fff;padding:18px;text-align:center}
+header h1{margin:0;font-size:30px}
+header p{margin:5px 0 0}
+main{max-width:900px;margin:20px auto;padding:12px}
+.card{background:#fff;padding:18px;border-radius:12px;margin-bottom:16px;box-shadow:0 2px 8px #0000000d}
+input,select,button{font:inherit;padding:11px;border:1px solid #ccc;border-radius:7px}
+input,select{width:100%;margin:6px 0}
+button{background:#f28c28;color:#fff;border:0;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
+.total{text-align:right;font-size:24px;font-weight:bold;color:#16833b}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.remove{background:#c62828;padding:7px 10px}
+.status{font-size:14px;color:#16833b;white-space:pre-wrap}
+.error{font-size:14px;color:#c62828;white-space:pre-wrap}
+.small{font-size:13px;color:#666}
+@media(max-width:600px){
+ main{padding:8px}
+ .card{padding:12px;overflow-x:auto}
+ th,td{padding:7px;font-size:13px}
+}
+#labelPrintArea{display:none}
+@media print{
+  body.labels-printing *{visibility:hidden!important}
+  body.labels-printing #labelPrintArea,
+  body.labels-printing #labelPrintArea *{visibility:visible!important}
+  body.labels-printing #labelPrintArea{display:block!important;position:absolute;left:0;top:0;width:50mm}
+  body.labels-printing .barcode-label{page:rs-mart-label;width:50mm;height:30mm;box-sizing:border-box;padding:1.5mm 2mm;page-break-after:always;break-after:page;overflow:hidden;text-align:center;font-family:Arial,sans-serif;color:#000}
+  body.labels-printing .barcode-label:last-child{page-break-after:auto;break-after:auto}
+  body.labels-printing .label-name{font-size:9pt;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:1mm}
+  body.labels-printing .label-prices{display:flex;justify-content:space-between;font-size:8pt;margin-top:0.5mm}
+  body.labels-printing .barcode-label svg{width:44mm!important;height:14mm!important}
+  @page rs-mart-label{size:50mm 30mm;margin:0}
+}
+#receiptPrintHeader{display:none}
+@media print{
+ @page{size:58mm auto;margin:3mm}
+ body{background:#fff;color:#000;font-family:Arial,sans-serif;font-size:11px}
+ header,.no-print,#productListSection,#productManagementSection,#productBillingSection,#paymentSection{display:none!important}
+ main{margin:0;padding:0;width:100%;max-width:none}
+ #billDetailsSection{display:block!important;border:0;padding:0;margin:0}
+ #receiptPrintHeader{display:block;text-align:center;margin-bottom:10px}
+ #receiptPrintHeader h2{margin:0 0 4px;font-size:18px}
+ #billDetailsSection table{width:100%;border-collapse:collapse;font-size:10px}
+ #billDetailsSection th,#billDetailsSection td{padding:4px 2px;border-bottom:1px dashed #777;text-align:left}
+ #billDetailsSection .bill-summary{text-align:right;font-size:11px}
+  #billDetailsSection .bill-summary p{margin:4px 0}
+  #billDetailsSection .bill-summary .total{font-weight:bold;font-size:15px;border-top:1px solid #000;padding-top:8px}
+}
+</style>
+</head>
+<body>
+
+<section id="loginScreen" class="card" style="max-width:420px;margin:12vh auto;padding:24px">
+  <h2 style="text-align:center">RS MART Admin Login</h2>
+  <p class="small">Sign in with the authorized RS MART admin account.</p>
+  <form id="otpRequestForm">
+    <label for="loginEmail">Admin Gmail</label>
+    <input id="loginEmail" type="email" autocomplete="username" value="rsmart.mulapeta@gmail.com" required>
+    <button id="sendOtpButton" type="submit" style="width:100%;margin-top:10px">Send Gmail OTP</button>
+  </form>
+  <button id="forgotPasswordButton" type="button" onclick="requestRsMartPasswordReset()" style="width:100%;margin-top:8px;background:#555">Forgot Password? Send Recovery OTP</button>
+  <form id="otpVerifyForm" style="display:none;margin-top:14px">
+    <label for="loginOtp">6- or 8-digit OTP</label>
+    <input id="loginOtp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" placeholder="Enter Gmail OTP" required>
+    <button id="verifyOtpButton" type="submit" style="width:100%;margin-top:10px">Verify OTP & Login</button>
+    <button id="resendOtpButton" type="button" style="width:100%;margin-top:8px;background:#1769aa">Resend OTP</button>
+  </form>
+  <p id="loginMessage" class="status" role="status" aria-live="polite"></p>
+  <a id="openGmailButton" href="https://mail.google.com/" target="_blank" rel="noopener noreferrer" style="display:none;width:100%;margin-top:10px;padding:12px;border-radius:7px;background:#1769aa;color:#fff;text-align:center;text-decoration:none;font-weight:bold">Open Gmail – Check OTP</a>
+</section>
+
+<section id="passwordResetScreen" class="card" style="display:none;max-width:420px;margin:12vh auto;padding:24px">
+  <h2 style="text-align:center">Reset RS MART Password</h2>
+  <p class="small">Enter the 6- or 8-digit OTP sent to your Gmail. No reset link is needed.</p>
+  <form id="recoveryOtpForm">
+    <label for="recoveryOtp">Gmail OTP</label>
+    <input id="recoveryOtp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" placeholder="Enter 6- or 8-digit OTP" required>
+    <button id="verifyRecoveryOtpButton" type="submit" style="width:100%;margin-top:10px">Verify OTP</button>
+  </form>
+  <form id="passwordResetForm" style="display:none;margin-top:14px">
+    <label for="newPassword">New Password</label>
+    <input id="newPassword" type="password" autocomplete="new-password" minlength="8" required>
+    <label for="confirmNewPassword">Confirm New Password</label>
+    <input id="confirmNewPassword" type="password" autocomplete="new-password" minlength="8" required>
+    <button id="saveNewPasswordButton" type="submit" style="width:100%;margin-top:10px">Save New Password</button>
+  </form>
+  <p id="passwordResetMessage" class="status" role="status" aria-live="polite"></p>
+  <a id="openRecoveryGmailButton" href="https://mail.google.com/" target="_blank" rel="noopener noreferrer" style="display:none;width:100%;margin-top:10px;padding:12px;border-radius:7px;background:#1769aa;color:#fff;text-align:center;text-decoration:none;font-weight:bold">Open Gmail – Check OTP</a>
+</section>
+
+<header>
+  <h1>RS MART</h1>
+  <p>EVERY DAY SHOPPING</p>
+  <a href="./shop.html" style="display:inline-block;margin-top:10px;margin-right:8px;padding:10px 14px;border-radius:7px;background:#1769aa;color:#fff;text-decoration:none;font-weight:bold">Open Online Store</a>
+  <button type="button" onclick="rsMartLogout()" style="margin-top:10px;background:#333">Logout</button>
+  <button type="button" id="dailySalesReportButton" onclick="showDailyReport()" style="margin-top:10px;background:#16833b">Daily Sales Report</button>
+  <button type="button" id="salesHistoryHeaderButton" onclick="showSalesHistory()" style="margin-top:10px;margin-left:8px;background:#1769aa">Sales History</button>
+</header>
+
+<main>
+  <section class="card no-print" id="dailySalesReportAccess" style="display:block!important;visibility:visible!important">
+    <button type="button" id="dailySalesReportMainButton" onclick="showDailyReport()" style="display:block!important;width:100%;background:#16833b;color:#fff;font-weight:bold;padding:14px">DAILY SALES REPORT</button>
+  </section>
+  <section class="card" id="productListSection">
+    <h2>Product List</h2>
+    <button type="button" id="refreshButton" onclick="loadProducts()">Refresh Products</button>
+    <button type="button" id="stockFilterButton" onclick="toggleStockFilter()" style="background:#555">Show Low / Out of Stock</button>
+    <button type="button" id="stockCsvButton" onclick="downloadStockReorderList()" style="background:#287a48">Download Reorder List (CSV)</button>
+    <button type="button" id="allStockCsvButton" onclick="downloadAllProductsCsv()">Download Full Product List (CSV)</button>
+    <input id="productListSearch" type="search" placeholder="Search product name, barcode or category" oninput="searchProductRows()" aria-label="Search products">
+    <p id="productSearchCount" class="small" aria-live="polite"></p>
+    <p id="listMessage" class="small"></p>
+    <p id="stockAlert" class="small" role="status"></p>
+    <div id="inventorySummary" class="small" style="background:#fff7ed;border:1px solid #f3d2ad;border-radius:8px;padding:12px;margin:10px 0" aria-live="polite">Inventory summary will appear after products load.</div>
+    <table>
+      <thead><tr><th>Barcode</th><th>Product</th><th>Category</th><th>Selling Price</th><th>Stock</th><th>Actions</th></tr></thead>
+      <tbody id="productList"></tbody>
+    </table>
+  </section>
+
+  <section class="card no-print" id="productManagementSection">
+    <h2>Product Management</h2>
+    <input id="barcode" placeholder="Company Barcode (scan/type) – optional">
+    <input id="pname" placeholder="Product Name">
+    <select id="productCategory"><option value="">Select Category</option></select>
+    <input id="purchase" type="number" min="0" step="0.01" placeholder="Purchase Price">
+    <input id="mrp" type="number" min="0" step="0.01" placeholder="MRP">
+    <input id="selling" type="number" min="0.01" step="0.01" placeholder="Selling Price">
+    <input id="stock" type="number" min="0" step="0.01" placeholder="Opening Stock">
+    <button type="button" id="saveProductButton" onclick="saveProduct()">Save Product</button>
+    <p id="productMessage"></p>
+    <p class="small">Company packet meeda unna barcode ni ikkada scan/type cheyyandi. Ade barcode billing lo panichestundi. Barcode leni products ki RS MART barcode label generate cheyyachu. Prathi barcode oka product ki maatrame use cheyyandi.</p>
+  </section>
+
+  <section class="card no-print" id="editProductSection" style="display:none">
+    <h2>Edit Product</h2>
+    <input id="editProductId" type="hidden">
+    <input id="editBarcode" placeholder="Company Barcode (scan/type) – optional">
+    <input id="editPname" placeholder="Product Name">
+    <select id="editProductCategory"><option value="">Select Category</option></select>
+    <input id="editPurchase" type="number" min="0" step="0.01" placeholder="Purchase Price">
+    <input id="editMrp" type="number" min="0" step="0.01" placeholder="MRP">
+    <input id="editSelling" type="number" min="0.01" step="0.01" placeholder="Selling Price">
+    <input id="editStock" type="number" min="0" step="0.01" placeholder="Current Stock">
+    <div class="actions">
+      <button type="button" id="updateProductButton" onclick="updateProduct()">Update Product</button>
+      <button type="button" class="remove" onclick="cancelProductEdit()">Cancel</button>
+    </div>
+    <p id="editProductMessage"></p>
+  </section>
+
+  <section class="card no-print" id="backupSection">
+    <h2>Backup & Data Safety</h2>
+    <p class="small">Download all 12 RS MART business tables as a JSON backup. Keep the file in a safe place.</p>
+    <button type="button" id="backupButton" onclick="downloadRsMartBackup()">Download Full Backup (JSON)</button>
+    <hr>
+    <p><strong>Restore from backup</strong></p>
+    <p class="small">Restore works only when all RS MART business tables are empty. It will not merge with existing records. The database restore runs as one transaction.</p>
+    <input type="file" id="restoreBackupFile" accept=".json,application/json">
+    <button type="button" id="restoreBackupButton" class="remove" onclick="restoreRsMartBackup()">Restore Backup</button>
+    <p id="backupMessage" class="small" role="status"></p>
+  </section>
+
+  <section class="card no-print" id="stockAdjustmentSection">
+    <h2>Stock Adjustment</h2>
+    <select id="adjustProduct"><option value="">Select product</option></select>
+    <input id="adjustQuantity" type="number" step="0.01" placeholder="Quantity change (+ add / - reduce)">
+    <input id="adjustReason" maxlength="120" placeholder="Reason (damage, count correction, etc.)">
+    <button type="button" id="adjustStockButton" onclick="adjustStock()">Save Stock Adjustment</button>
+    <p id="adjustStockMessage" class="small"></p>
+    <h3>Recent Stock Adjustment History</h3>
+    <button type="button" id="exportStockAdjustmentsCsv" style="margin:8px 0">Download Adjustment History (CSV)</button>
+    <div id="stockAdjustmentHistory" class="small">Stock adjustment history loads here.</div>
+  </section>
+
+  <section class="card no-print" id="salesReturnSection">
+    <h2>Sales Return</h2>
+    <select id="returnSaleItem"><option value="">Select sold item / bill</option></select>
+    <input id="returnQuantity" type="number" min="0.01" step="0.01" placeholder="Return quantity">
+    <input id="returnNote" maxlength="120" placeholder="Return reason (optional)">
+    <button type="button" id="processReturnButton" onclick="processSalesReturn()">Process Return & Add Stock</button>
+    <p id="returnMessage" class="small"></p>
+    <div id="returnHistory" class="small">Select a sold item to process a return.</div>
+    <h3>Recent Sales Return History</h3>
+    <button type="button" id="exportSalesReturnsCsv" style="margin:8px 0">Download Sales Returns (CSV)</button>
+    <div id="salesReturnHistory" class="small">Sales return history loads here.</div>
+  </section>
+
+  <section class="card no-print" id="barcodeLabelSection">
+    <h2>Barcode Label Printing (50 × 30 mm)</h2>
+    <select id="labelProduct"><option value="">Select product</option></select>
+    <input id="labelQuantity" type="number" min="1" max="200" step="1" value="1" placeholder="Number of labels">
+    <p class="small">Product select chesi label quantity enter cheyyandi. Prepare Labels taruvata Print Barcode Labels click cheyyandi. Print window lo Windows label printer select chesi Paper Size 50 × 30 mm, Scale 100%, Margins None set cheyyandi. First one test label print cheyyandi.</p>
+    <button type="button" id="prepareLabelsButton" onclick="prepareBarcodeLabels()">Prepare Labels</button>
+    <button type="button" id="printLabelsButton" onclick="printBarcodeLabels()" disabled>Print Barcode Labels</button>
+    <p id="labelMessage" class="small"></p>
+  </section>
+  <div id="labelPrintArea" aria-hidden="true"></div>
+
+  <section class="card no-print" id="purchaseSection">
+    <h2>Purchase / Stock In</h2>
+    <select id="purchaseProduct"><option value="">Select product</option></select>
+    <input id="purchaseQty" type="number" min="0.01" step="0.01" placeholder="Purchase Quantity">
+    <input id="purchaseRate" type="number" min="0" step="0.01" placeholder="Purchase Rate per unit">
+    <p id="purchaseTotal" class="small">Purchase Total: ₹0.00</p>
+    <button type="button" id="recordPurchaseButton" onclick="recordPurchase()">Save Purchase & Add Stock</button>
+    <p id="purchaseMessage"></p>
+    <h3>Recent Purchases</h3>
+    <button type="button" id="exportPurchaseHistoryCsv" style="margin:8px 0">Download Purchase History (CSV)</button>
+    <div id="purchaseHistory" class="small">Purchase history loads here.</div>
+  </section>
+
+  <section class="card no-print" id="expenseSection">
+    <h2>Expense Management</h2>
+    <select id="expenseCategory">
+      <option value="">Select Expense Category</option>
+      <option value="Rent">Rent</option>
+      <option value="Electricity">Electricity</option>
+      <option value="Staff Salary">Staff Salary</option>
+      <option value="Transport">Transport</option>
+      <option value="Other Expenses">Other Expenses</option>
+    </select>
+    <input id="expenseDescription" type="text" maxlength="120" placeholder="Expense Description">
+    <input id="expenseAmount" type="number" min="0.01" step="0.01" placeholder="Expense Amount (₹)">
+    <button type="button" id="saveExpenseButton" onclick="recordExpense()">Save Expense</button>
+    <p id="expenseMessage"></p>
+    <h3>Recent Expenses</h3>
+    <button type="button" id="exportExpenseHistoryCsv" style="margin:8px 0">Download Expense History (CSV)</button>
+    <div id="expenseHistory" class="small">Expense history loads here.</div>
+  </section>
+
+  <section class="card no-print" id="profitLossSection">
+    <h2>Profit & Loss Report</h2>
+    <label for="profitStartDate">From Date</label>
+    <input id="profitStartDate" type="date">
+    <label for="profitEndDate">To Date</label>
+    <input id="profitEndDate" type="date">
+    <button type="button" onclick="loadProfitLossReport()">View Profit & Loss</button>
+    <button type="button" id="exportProfitLossCsv" style="margin:8px 0" disabled>Download Profit & Loss (CSV)</button>
+    <button type="button" id="printProfitLossReport" style="margin:8px 0;background:#555" onclick="printProfitLossReport()" disabled>Print Profit & Loss</button>
+    <div id="profitLossResult" class="small">Select dates to view the report.</div>
+  </section>
+
+  <section class="card no-print" id="customerSection">
+    <h2>Customer Management & Credit</h2>
+    <input id="customerName" maxlength="100" placeholder="Customer Name">
+    <input id="customerPhone" maxlength="20" placeholder="Mobile Number (optional)">
+    <button type="button" id="saveCustomerButton" onclick="saveCustomer()">Save Customer</button>
+    <p id="customerMessage"></p>
+    <h3>Receive Customer Payment</h3>
+    <select id="paymentCustomer"><option value="">Select customer</option></select>
+    <input id="customerPaymentAmount" type="number" min="0.01" step="0.01" placeholder="Amount Received (₹)">
+    <input id="customerPaymentNote" maxlength="120" placeholder="Note (optional)">
+    <button id="receiveCustomerPaymentButton" type="button" onclick="receiveCustomerPayment()">Save Payment</button>
+    <p id="customerPaymentMessage"></p>
+    <h3>Customer Balances</h3>
+    <div id="customerList" class="small">Customer balances load here.</div>
+    <h3>Customer Ledger / Statement</h3>
+    <select id="ledgerCustomer"><option value="">Select customer</option></select>
+    <button type="button" onclick="loadCustomerLedger()">View Ledger</button>
+    <button type="button" id="exportCustomerLedgerCsv" style="margin:8px 0">Download Customer Ledger (CSV)</button>
+    <button type="button" id="printCustomerLedgerButton" style="margin:8px 0" disabled onclick="printCustomerLedger()">Print Customer Ledger</button>
+    <div id="customerLedger" class="small">Select a customer to view credit bills and payments.</div>
+  </section>
+
+  <section class="card no-print" id="productBillingSection">
+    <h2>Product Billing</h2>
+    <input id="billingBarcode" type="text" inputmode="numeric" autocomplete="off" placeholder="Scan barcode here">
+    <input id="product" list="productOptions" placeholder="Or type/select product name">
+    <datalist id="productOptions"></datalist>
+    <p class="small">Company barcode ni first box lo scan cheyyandi. Software automatic ga product ni identify chesi saved RS MART Selling Price tho bill lo add chestundi. Company barcode lenappudu matrame RS MART label barcode use cheyyandi.</p>
+    <input id="price" type="number" min="0.01" step="0.01" placeholder="Selling Price">
+    <input id="qty" type="number" min="0.01" step="0.01" value="1" placeholder="Quantity">
+    <button type="button" onclick="addItem()">Add Product</button>
+    <h3 style="margin-top:16px">Others</h3>
+    <p class="small">Non-stock item: enter name, quantity and price manually. It will appear on the bill without changing inventory.</p>
+    <input id="otherItemName" type="text" maxlength="120" placeholder="Others - Item Name">
+    <input id="otherItemQty" type="number" min="0.01" step="0.01" value="1" placeholder="Quantity">
+    <input id="otherItemPrice" type="number" min="0.01" step="0.01" placeholder="Price per item (₹)">
+    <button type="button" onclick="addOtherItem()">Add Others</button>
+    <p id="otherItemMessage" class="small" role="status"></p>
+    <p id="message"></p>
+  </section>
+
+  <section class="card" id="billDetailsSection">
+    <div id="receiptPrintHeader"><h2>RS MART</h2><div>Thank you for shopping!</div><div id="receiptPrintDate"></div><div id="receiptPrintPayment"></div></div>
+    <h2 class="no-print">Bill Details</h2>
+    <table>
+      <thead><tr><th>Product</th><th>Qty</th><th>MRP</th><th>Rate</th><th>Discount</th><th>Total</th><th class="no-print">Remove</th></tr></thead>
+      <tbody id="items"></tbody>
+    </table>
+    <div class="bill-summary">
+      <p id="productSavingsRow" style="color:#16833b;font-weight:bold">Product Discount: ₹<span id="productSavingsDisplay">0.00</span></p>
+      <p>Subtotal: ₹<span id="subtotal">0.00</span></p>
+      <p id="totalSavingsRow" style="display:block;width:100%;clear:both;float:none;color:#000000 !important;font-weight:700 !important;font-size:8px !important;padding-top:3px;margin-bottom:6px">CUSTOMER SAVINGS: ₹<strong id="totalSavingsDisplay" style="color:#000000 !important;font-weight:700 !important;font-size:8px !important">0.00</strong></p>
+      <p class="total" style="display:block;width:100%;clear:both;float:none;color:#000000 !important;font-weight:700 !important;font-size:13px !important;border-top:1px solid #000;padding-top:5px;margin-top:0">Net Total: ₹<strong><span id="total" style="color:#000000 !important;font-weight:700 !important;font-size:13px !important">0.00</span></strong></p>
+    </div>
+  </section>
+
+  <section class="card no-print" id="paymentSection">
+    <h2>Payment</h2>
+    <select id="payment" onchange="updateSplitPaymentFields()">
+      <option value="Cash">Cash</option>
+      <option value="Cash + PhonePe">Cash + PhonePe</option>
+      <option value="UPI">UPI</option>
+      <option value="Credit Card">Credit Card</option>
+      <option value="Debit Card">Debit Card</option>
+      <option value="Customer Credit">Customer Credit</option>
+    </select>
+    <div id="splitPaymentFields" style="display:none;margin:10px 0;padding:12px;background:#fff7ed;border-radius:8px">
+      <label for="cashPaymentAmount">Cash Amount (₹)</label>
+      <input id="cashPaymentAmount" type="number" min="0" step="0.01" placeholder="Cash received">
+      <label for="upiPaymentAmount">PhonePe / UPI Amount (₹)</label>
+      <input id="upiPaymentAmount" type="number" min="0" step="0.01" placeholder="PhonePe received">
+      <p class="small">Cash + PhonePe amounts must equal the bill total.</p>
+    </div>
+    <select id="billCustomer"><option value="">Select customer for credit bill</option></select>
+    <div class="actions no-print">
+      <button type="button" id="printBillButton" onclick="printBill()">Print Bill</button>
+      <button type="button" id="saveBillButton" onclick="saveBill()">Save Bill</button>
+      <button type="button" onclick="newBill()">New Bill</button>
+    </div>
+    <p id="paymentStatus" class="status"></p>
+  </section>
+  <section class="card no-print" id="onlineOrdersBillingSection">
+    <h2>Online Orders – Billing Integration</h2>
+    <p class="small">Online order stock is already reserved. First update the delivery status. After delivery and payment collection, create the billing sale here. Stock will not be deducted twice.</p>
+    <button type="button" onclick="loadOnlineOrdersFromBilling()">Refresh Online Orders</button>
+    <p id="onlineOrdersBillingMessage" class="small" role="status"></p>
+    <div id="onlineOrdersBillingList">Online orders will appear here.</div>
+  </section>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+'use strict';
+
+const SUPABASE_URL = 'https://dzrujnsdcbhjdhalivqd.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD';
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const RS_MART_ADMIN_EMAIL = 'rsmart.mulapeta@gmail.com';
+let appStarted = false;
+let crossDeviceSyncTimer = null;
+
+function startCrossDeviceSync() {
+  if (crossDeviceSyncTimer) return;
+  const refreshSharedData = () => {
+    if (!document.body.classList.contains('authenticated') || document.hidden) return;
+    loadProducts();
+    loadOnlineOrdersFromBilling();
+    loadStockAdjustmentHistory();
+    loadSalesReturnHistory();
+    loadPurchaseHistory();
+    loadExpenseHistory();
+    loadReturnableItems();
+    loadCustomers();
+  };
+  // Each device uses the same Supabase database; refresh shared records periodically.
+  crossDeviceSyncTimer = window.setInterval(refreshSharedData, 15000);
+  window.addEventListener('focus', refreshSharedData);
+  document.addEventListener('visibilitychange', refreshSharedData);
+}
+
+function showLogin(message) {
+  document.body.classList.remove('authenticated');
+  const node = document.getElementById('loginMessage');
+  if (node) node.textContent = message || '';
+}
+
+function startAuthenticatedApp(user) {
+  if (!user || String(user.email || '').toLowerCase() !== RS_MART_ADMIN_EMAIL) {
+    showLogin('This account is not authorized for RS MART.');
+    return;
+  }
+  document.body.classList.add('authenticated');
+  const appHeader = document.querySelector('header');
+  let dailyReportButton = document.getElementById('dailySalesReportButton');
+  if (appHeader && !dailyReportButton) {
+    dailyReportButton = document.createElement('button');
+    dailyReportButton.id = 'dailySalesReportButton';
+    dailyReportButton.type = 'button';
+    dailyReportButton.textContent = 'Daily Sales Report';
+    dailyReportButton.onclick = showDailyReport;
+    appHeader.appendChild(dailyReportButton);
+  }
+  if (dailyReportButton) {
+    dailyReportButton.style.cssText = 'display:block!important;visibility:visible!important;opacity:1!important;margin:10px auto 0;background:#16833b;color:#fff;padding:12px;border:0;border-radius:7px;position:relative;z-index:9999';
+  }
+  document.getElementById('loginMessage').textContent = '';
+  if (!appStarted) {
+    appStarted = true;
+    initRsMartApp();
+  }
+}
+
+async function sendRsMartOtp(event) {
+  if (event) event.preventDefault();
+  const button = document.getElementById('sendOtpButton');
+  const message = document.getElementById('loginMessage');
+  const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+  if (email !== RS_MART_ADMIN_EMAIL) {
+    message.textContent = 'Only the authorized RS MART admin email can sign in.';
+    return;
+  }
+  const resendButton = document.getElementById('resendOtpButton');
+  button.disabled = true;
+  if (resendButton) resendButton.disabled = true;
+  message.className = 'status';
+  message.textContent = 'Sending OTP to your Gmail...';
+  try {
+    const { error } = await db.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false }
+    });
+    if (error) throw error;
+    document.getElementById('otpVerifyForm').style.display = 'block';
+    document.getElementById('openGmailButton').style.display = 'block';
+    message.className = 'status';
+    message.textContent = 'OTP sent to your Gmail. Tap “Open Gmail – Check OTP”, then enter the 6- or 8-digit code below. Also check Spam.';
+    document.getElementById('loginOtp').focus();
+  } catch (error) {
+    message.className = 'error';
+    const detail = String(error.message || '');
+    const rateLimited = /rate.?limit|too many requests/i.test(detail);
+    if (rateLimited) {
+      // An OTP sent before the provider limit may still be valid. Keep the
+      // verification form visible so the admin can use that existing code.
+      document.getElementById('otpVerifyForm').style.display = 'block';
+      document.getElementById('openGmailButton').style.display = 'block';
+      message.textContent = 'OTP email limit reached. Do not resend now. Check Gmail and Spam for the OTP already sent, then enter that 6- or 8-digit code below.';
+      button.disabled = true;
+      if (resendButton) resendButton.disabled = true;
+    } else {
+      message.textContent = 'Could not send OTP: ' + detail;
+    }
+  } finally {
+    // Preserve the rate-limit lock; verification remains available.
+    if (!/rate.?limit|too many requests/i.test(String(message.textContent || ''))) {
+      button.disabled = false;
+      if (resendButton) resendButton.disabled = false;
+    }
+  }
+}
+
+async function verifyRsMartOtp(event) {
+  event.preventDefault();
+  const button = document.getElementById('verifyOtpButton');
+  const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+  const token = document.getElementById('loginOtp').value.trim();
+  const message = document.getElementById('loginMessage');
+  if (email !== RS_MART_ADMIN_EMAIL || !/^\d{6,8}$/.test(token)) {
+    message.textContent = 'Enter the authorized Gmail address and a 6- or 8-digit OTP.';
+    return;
+  }
+  button.disabled = true;
+  message.textContent = 'Verifying OTP...';
+  try {
+    const { data, error } = await db.auth.verifyOtp({ email, token, type: 'email' });
+    if (error) throw error;
+    document.getElementById('loginOtp').value = '';
+    startAuthenticatedApp(data.user);
+  } catch (error) {
+    message.textContent = 'OTP verification failed: ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function requestRsMartPasswordReset() {
+  const button = document.getElementById('forgotPasswordButton');
+  const message = document.getElementById('loginMessage');
+  const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+  if (email !== RS_MART_ADMIN_EMAIL) {
+    message.textContent = 'Enter the authorized RS MART admin email first.';
+    return;
+  }
+  button.disabled = true;
+  message.textContent = 'Sending password-reset OTP to Gmail...';
+  try {
+    const { error } = await db.auth.resetPasswordForEmail(email);
+    if (error) throw error;
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('passwordResetScreen').style.display = 'block';
+    document.getElementById('recoveryOtpForm').style.display = 'block';
+    document.getElementById('passwordResetForm').style.display = 'none';
+    document.getElementById('openRecoveryGmailButton').style.display = 'block';
+    document.getElementById('passwordResetMessage').className = 'status';
+    document.getElementById('passwordResetMessage').textContent = 'OTP sent. Open Gmail, enter the newest 6- or 8-digit OTP, and verify it.';
+    document.getElementById('recoveryOtp').focus();
+  } catch (error) {
+    message.className = 'error';
+    message.textContent = 'Could not send reset OTP: ' + error.message + '. Check the Supabase Recovery email template and email rate limit.';
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function verifyRsMartRecoveryOtp(event) {
+  event.preventDefault();
+  const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+  const token = document.getElementById('recoveryOtp').value.trim();
+  const button = document.getElementById('verifyRecoveryOtpButton');
+  const message = document.getElementById('passwordResetMessage');
+  if (email !== RS_MART_ADMIN_EMAIL || !/^\d{6,8}$/.test(token)) {
+    message.className = 'error';
+    message.textContent = 'Enter the authorized Gmail address and a valid 6- or 8-digit OTP.';
+    return;
+  }
+  button.disabled = true;
+  message.textContent = 'Verifying password-reset OTP...';
+  try {
+    const { error } = await db.auth.verifyOtp({ email, token, type: 'recovery' });
+    if (error) throw error;
+    document.getElementById('recoveryOtpForm').style.display = 'none';
+    document.getElementById('openRecoveryGmailButton').style.display = 'none';
+    document.getElementById('passwordResetForm').style.display = 'block';
+    message.className = 'status';
+    message.textContent = 'OTP verified. Set your new password below.';
+    document.getElementById('newPassword').focus();
+  } catch (error) {
+    message.className = 'error';
+    message.textContent = 'OTP verification failed: ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function handleRsMartPasswordReset(event) {
+  event.preventDefault();
+  const password = document.getElementById('newPassword').value;
+  const confirm = document.getElementById('confirmNewPassword').value;
+  const message = document.getElementById('passwordResetMessage');
+  if (password.length < 8) {
+    message.textContent = 'Use at least 8 characters.';
+    return;
+  }
+  if (password !== confirm) {
+    message.textContent = 'The passwords do not match.';
+    return;
+  }
+  const button = document.getElementById('saveNewPasswordButton');
+  button.disabled = true;
+  message.textContent = 'Updating password...';
+  try {
+    const { error } = await db.auth.updateUser({ password });
+    if (error) throw error;
+    document.getElementById('passwordResetScreen').style.display = 'none';
+    document.getElementById('loginScreen').style.display = 'block';
+    document.getElementById('passwordResetForm').reset();
+    message.textContent = '';
+    showLogin('Password updated. Sign in using your new password.');
+    await db.auth.signOut();
+  } catch (error) {
+    message.textContent = 'Password update failed: ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function rsMartLogout() {
+  const { error } = await db.auth.signOut();
+  appStarted = false;
+  showLogin(error ? 'Signed out locally. ' + error.message : 'You have been signed out.');
+}
+
+document.getElementById('otpRequestForm').addEventListener('submit', sendRsMartOtp);
+document.getElementById('otpVerifyForm').addEventListener('submit', verifyRsMartOtp);
+document.getElementById('resendOtpButton').addEventListener('click', sendRsMartOtp);
+document.getElementById('recoveryOtpForm').addEventListener('submit', verifyRsMartRecoveryOtp);
+document.getElementById('passwordResetForm').addEventListener('submit', handleRsMartPasswordReset);
+
+let allProducts = [];
+let allCategories = [];
+let cart = [];
+let showOnlyStockAlerts = false;
+
+function toggleStockFilter() {
+  showOnlyStockAlerts = !showOnlyStockAlerts;
+  el('stockFilterButton').textContent = showOnlyStockAlerts ? 'Show All Products' : 'Show Low / Out of Stock';
+  loadProducts();
+}
+
+function searchProductRows() {
+  const query = el('productListSearch').value.trim().toLowerCase();
+  const rows = Array.from(el('productList').rows);
+  let shown = 0;
+  rows.forEach(row => {
+    const matches = !query || row.textContent.toLowerCase().includes(query);
+    row.hidden = !matches;
+    if (matches) shown++;
+  });
+  el('productSearchCount').textContent = query
+    ? shown + ' matching product(s) shown.'
+    : rows.length + ' product(s) shown.';
+}
+
+function downloadStockReorderList() {
+  const items = allProducts.filter(p => Number(p.stock || 0) <= 5);
+  if (!items.length) {
+    setMessage('listMessage', 'No low-stock or out-of-stock products to export.', false);
+    return;
+  }
+  const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+  const rows = [
+    ['Barcode', 'Product Name', 'Category', 'Current Stock', 'Purchase Price', 'Selling Price', 'Suggested Order Qty'],
+    ...items.map(p => {
+      const category = (allCategories.find(c => Number(c.id) === Number(p.category_id)) || {}).name || '';
+      return [p.barcode || '', p.name, category, Number(p.stock || 0),
+        Number(p.purchase_price || 0).toFixed(2), Number(p.selling_price || 0).toFixed(2),
+        Math.max(0, 10 - Number(p.stock || 0))];
+    })
+  ];
+  const csv = '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'RS-Mart-Stock-Reorder-List.csv';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  setMessage('listMessage', items.length + ' low/out-of-stock product(s) exported.', false);
+}
+
+function downloadAllProductsCsv() {
+  if (!allProducts.length) {
+    setMessage('listMessage', 'No products available to export.', true);
+    return;
+  }
+  const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+  const rows = [
+    ['Barcode', 'Product Name', 'Category', 'MRP', 'Purchase Price', 'Selling Price', 'Current Stock', 'Stock Purchase Value', 'Potential Sales Value'],
+    ...allProducts.map(p => {
+      const category = (allCategories.find(c => Number(c.id) === Number(p.category_id)) || {}).name || '';
+      const stock = Number(p.stock || 0);
+      return [p.barcode || '', p.name || '', category, Number(p.mrp || 0).toFixed(2),
+        Number(p.purchase_price || 0).toFixed(2), Number(p.selling_price || 0).toFixed(2),
+        stock, (stock * Number(p.purchase_price || 0)).toFixed(2),
+        (stock * Number(p.selling_price || 0)).toFixed(2)];
+    })
+  ];
+  const csv = '\uFEFF' + rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'RS-Mart-Full-Product-Stock.csv';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  setMessage('listMessage', allProducts.length + ' product(s) exported successfully.', false);
+}
+
+function el(id) {
+  return document.getElementById(id);
+}
+
+function escapeHTML(value) {
+  return String(value ?? '').replace(/[&<>"']/g, function(ch) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
+  });
+}
+
+function formatIndiaDateTime(value) {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '-';
+  return date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+}
+
+function setMessage(id, message, isError) {
+  const node = el(id);
+  node.textContent = message || '';
+  node.className = isError ? 'error' : 'status';
+}
+
+async function prepareBarcodeLabels() {
+  const button = el('prepareLabelsButton');
+  const productId = Number(el('labelProduct').value);
+  const quantity = Number(el('labelQuantity').value);
+  if (!Number.isInteger(productId) || productId <= 0 ||
+      !Number.isInteger(quantity) || quantity < 1 || quantity > 200) {
+    setMessage('labelMessage', 'Select a product and enter 1 to 200 labels.', true);
+    return;
+  }
+  const product = allProducts.find(p => Number(p.id) === productId);
+  if (!product) {
+    setMessage('labelMessage', 'Product not found. Refresh products and try again.', true);
+    return;
+  }
+  button.disabled = true;
+  setMessage('labelMessage', 'Preparing barcode labels...', false);
+  try {
+    let barcode = product.barcode;
+    if (!barcode || !String(barcode).trim()) {
+      const { data, error } = await db.rpc('assign_product_barcode', { p_product_id: productId });
+      if (error) throw error;
+      barcode = data;
+      product.barcode = barcode;
+      await loadProducts();
+    }
+    if (!window.JsBarcode) throw new Error('Barcode library did not load. Check internet and refresh.');
+    const label = '<div class="barcode-label"><div class="label-name">' + escapeHTML(product.name) +
+      '</div><svg class="product-barcode"></svg><div class="label-prices"><span>MRP ₹' +
+      Number(product.mrp || 0).toFixed(2) + '</span><strong>₹' +
+      Number(product.selling_price || 0).toFixed(2) + '</strong></div></div>';
+    el('labelPrintArea').innerHTML = Array.from({length: quantity}, () => label).join('');
+    el('labelPrintArea').querySelectorAll('.product-barcode').forEach(svg => {
+      window.JsBarcode(svg, String(barcode), {
+        format: 'CODE128', displayValue: true, fontSize: 9,
+        height: 34, margin: 0, textMargin: 1, width: 1.35
+      });
+    });
+    el('printLabelsButton').disabled = false;
+    setMessage('labelMessage', 'Ready: ' + quantity + ' label(s) for ' + product.name +
+      '. Barcode: ' + barcode, false);
+  } catch (error) {
+    el('printLabelsButton').disabled = true;
+    setMessage('labelMessage', 'Could not prepare labels: ' + error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function printBarcodeLabels() {
+  const area = el('labelPrintArea');
+  if (!area || !area.children.length) {
+    setMessage('labelMessage', 'Prepare labels first.', true);
+    return;
+  }
+
+  // Open synchronously from the button click so the browser does not block the print window.
+  const printWindow = window.open('', '_blank', 'width=520,height=680');
+  if (!printWindow) {
+    setMessage('labelMessage', 'Print window blocked. Allow pop-ups for RS MART and try again.', true);
+    return;
+  }
+
+  const labelsHtml = area.innerHTML;
+  const printDocument = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RS MART Barcode Labels</title>
+<style>
+  @page { size: 50mm 30mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 50mm; background: #fff; color: #000; }
+  body { font-family: Arial, sans-serif; }
+  .barcode-label {
+    width: 50mm; height: 30mm; padding: 1.5mm 2mm;
+    display: flex; flex-direction: column; align-items: center;
+    overflow: hidden; page-break-after: always; break-after: page;
+    text-align: center; color: #000; background: #fff;
+  }
+  .barcode-label:last-child { page-break-after: auto; break-after: auto; }
+  .label-name {
+    width: 100%; margin: 0 0 1mm; font-size: 9pt; line-height: 1.15;
+    font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .barcode-label svg { display: block; width: 44mm !important; height: 14mm !important; max-width: 44mm; }
+  .label-prices {
+    width: 100%; display: flex; justify-content: space-between;
+    margin-top: .5mm; font-size: 8pt; line-height: 1.1;
+  }
+  @media screen {
+    body { background: #eee; }
+    .barcode-label { margin: 8px auto; box-shadow: 0 1px 5px #999; }
+  }
+</style>
+</head>
+<body>${labelsHtml}
+<script>
+  window.addEventListener('afterprint', () => window.close());
+  window.addEventListener('load', () => {
+    setTimeout(() => { window.focus(); window.print(); }, 350);
+  });
+<\/script>
+</body>
+</html>`;
+
+  printWindow.document.open();
+  printWindow.document.write(printDocument);
+  printWindow.document.close();
+  setMessage('labelMessage', 'Print window opened. Select your label printer and set 50 × 30 mm paper, 100% scale, and no margins.', false);
+}
+
+async function saveProduct() {
+  const button = el('saveProductButton');
+  const name = el('pname').value.trim();
+  const barcode = el('barcode').value.trim() || null;
+  const purchase = Number(el('purchase').value);
+  const mrp = Number(el('mrp').value);
+  const selling = Number(el('selling').value);
+  const stock = Number(el('stock').value);
+  const categoryId = Number(el('productCategory').value) || null;
+
+  if (!name || !isValidProductMoney(purchase, true) ||
+      !isValidProductMoney(mrp, true) ||
+      !isValidProductMoney(selling, false) ||
+      !hasAtMostTwoDecimals(stock) || stock < 0) {
+    setMessage('productMessage', 'Enter valid product details. Prices must have up to 2 decimal places.', true);
+    return;
+  }
+
+  button.disabled = true;
+  setMessage('productMessage', 'Saving product...', false);
+
+  try {
+    if (barcode) {
+      const { data: existingBarcode, error: barcodeCheckError } = await db
+        .from('products').select('id,name').eq('barcode', barcode).maybeSingle();
+      if (barcodeCheckError) throw barcodeCheckError;
+      if (existingBarcode) {
+        setMessage('productMessage', 'This barcode is already assigned to "' + existingBarcode.name + '". Use a different barcode.', true);
+        return;
+      }
+    }
+
+    const { error } = await db.from('products').insert([{
+      barcode: barcode,
+      name: name,
+      category_id: categoryId,
+      purchase_price: purchase,
+      mrp: mrp,
+      selling_price: selling,
+      stock: stock
+    }]);
+
+    if (error) throw error;
+
+    setMessage('productMessage', 'Product saved successfully.', false);
+    ['barcode','pname','purchase','mrp','selling','stock','productCategory'].forEach(id => el(id).value = '');
+    await loadProducts();
+loadPurchaseHistory();
+loadExpenseHistory();
+  } catch (error) {
+    setMessage('productMessage', 'Product save failed: ' + error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+ 
+function updatePurchaseTotal() {
+  const qty = Number(el('purchaseQty').value || 0);
+  const rate = Number(el('purchaseRate').value || 0);
+  const total = Math.round(qty * rate * 100) / 100;
+  el('purchaseTotal').textContent = 'Purchase Total: ₹' +
+    (Number.isFinite(total) ? total.toFixed(2) : '—');
+}
+el('purchaseQty').addEventListener('input', updatePurchaseTotal);
+el('purchaseRate').addEventListener('input', updatePurchaseTotal);
+
+async function recordPurchase() {
+  const button = el('recordPurchaseButton');
+  const productId = Number(el('purchaseProduct').value);
+  const qty = Number(el('purchaseQty').value);
+  const rate = Number(el('purchaseRate').value);
+  if (!Number.isInteger(productId) || productId <= 0 ||
+      !Number.isFinite(qty) || qty <= 0 || !hasAtMostTwoDecimals(qty) ||
+      !isValidProductMoney(rate, true)) {
+    setMessage('purchaseMessage', 'Select product. Quantity and purchase rate must be positive/valid with up to 2 decimal places.', true);
+    return;
+  }
+  button.disabled = true;
+  setMessage('purchaseMessage', 'Saving purchase...', false);
+  try {
+    const { data, error } = await db.rpc('record_purchase', {
+      p_product_id: productId,
+      p_quantity: qty,
+      p_purchase_price: rate
+    });
+    if (error) throw error;
+    setMessage('purchaseMessage', 'Purchase saved. Stock updated successfully. Purchase ID: ' + data, false);
+    el('purchaseQty').value = '';
+    el('purchaseRate').value = '';
+    updatePurchaseTotal();
+    await loadProducts();
+    await loadPurchaseHistory();
+  } catch (error) {
+    setMessage('purchaseMessage', 'Purchase save failed: ' + error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadPurchaseHistory() {
+  try {
+    const { data, error } = await db.rpc('get_recent_purchases', { p_limit: 10 });
+    if (error) throw error;
+    const purchases = data || [];
+    el('purchaseHistory').innerHTML = !purchases.length ? 'No purchases recorded yet.' :
+      '<table><thead><tr><th>Date</th><th>Product</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead><tbody>' +
+      purchases.map(p => '<tr><td>' + formatIndiaDateTime(p.created_at) + '</td><td>' +
+        escapeHTML(p.product_name || '') + '</td><td>' + Number(p.quantity) +
+        '</td><td>₹' + Number(p.purchase_price).toFixed(2) + '</td><td>₹' +
+        Number(p.total).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
+    const exportButton = el('exportPurchaseHistoryCsv');
+    if (exportButton) exportButton.onclick = () => {
+      if (!purchases.length) {
+        setMessage('purchaseMessage', 'No purchase records available to export.', true);
+        return;
+      }
+      const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const csvRows = [
+        ['Date', 'Product Name', 'Quantity', 'Purchase Rate', 'Total'],
+        ...purchases.map(p => [p.created_at || '', p.product_name || '', p.quantity, p.purchase_price, p.total])
+      ];
+      const csv = '\uFEFF' + csvRows.map(row => row.map(csvCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Purchase-History.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setMessage('purchaseMessage', 'Purchase history CSV downloaded.', false);
+    };
+  } catch (error) {
+    el('purchaseHistory').textContent = 'Could not load purchase history: ' + error.message;
+  }
+}
+
+
+async function recordExpense() {
+  const button = el('saveExpenseButton');
+  const category = el('expenseCategory').value;
+  const description = el('expenseDescription').value.trim();
+  const amount = Number(el('expenseAmount').value);
+  if (!category || !description || !Number.isFinite(amount) || amount <= 0) {
+    setMessage('expenseMessage', 'Select a category, enter description and a valid amount.', true);
+    return;
+  }
+  button.disabled = true;
+  setMessage('expenseMessage', 'Saving expense...', false);
+  try {
+    const { data, error } = await db.rpc('record_expense', {
+      p_category: category,
+      p_description: description,
+      p_amount: amount
+    });
+    if (error) throw error;
+    setMessage('expenseMessage', 'Expense saved successfully. ID: ' + data, false);
+    el('expenseCategory').value = '';
+    el('expenseDescription').value = '';
+    el('expenseAmount').value = '';
+    await loadExpenseHistory();
+  } catch (error) {
+    setMessage('expenseMessage', 'Expense save failed: ' + error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadExpenseHistory() {
+  try {
+    const { data, error } = await db.rpc('get_recent_expenses_with_category', { p_limit: 10 });
+    if (error) throw error;
+    const rows = data || [];
+    el('expenseHistory').innerHTML = !rows.length ? 'No expenses recorded yet.' :
+      '<table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th></tr></thead><tbody>' +
+      rows.map(e => '<tr><td>' + formatIndiaDateTime(e.created_at) +
+        '</td><td>' + escapeHTML(e.category) + '</td><td>' + escapeHTML(e.description) + '</td><td>₹' +
+        Number(e.amount).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
+    const exportButton = el('exportExpenseHistoryCsv');
+    if (exportButton) exportButton.onclick = () => {
+      if (!rows.length) {
+        setMessage('expenseMessage', 'No expense records available to export.', true);
+        return;
+      }
+      const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const csvRows = [
+        ['Date', 'Category', 'Description', 'Amount'],
+        ...rows.map(e => [e.created_at || '', e.category || '', e.description || '', e.amount])
+      ];
+      const csv = '\uFEFF' + csvRows.map(row => row.map(csvCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Expense-History.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setMessage('expenseMessage', 'Expense history CSV downloaded.', false);
+    };
+  } catch (error) {
+    el('expenseHistory').textContent = 'Could not load expenses: ' + error.message;
+  }
+}
+
+
+let editingProductId = null;
+
+function hasAtMostTwoDecimals(value) {
+  return Number.isFinite(value) &&
+    Math.abs(value * 100 - Math.round(value * 100)) <= 1e-7;
+}
+
+function isValidProductMoney(value, allowZero) {
+  return hasAtMostTwoDecimals(value) && value >= (allowZero ? 0 : 0.01) &&
+    value <= 99999999.99;
+}
+
+function startProductEdit(productId) {
+  const p = allProducts.find(x => Number(x.id) === Number(productId));
+  if (!p) { alert('Product not found. Refresh and try again.'); return; }
+  editingProductId = Number(p.id);
+  el('editProductId').value = p.id;
+  el('editBarcode').value = p.barcode || '';
+  el('editPname').value = p.name || '';
+  el('editProductCategory').value = p.category_id ? String(p.category_id) : '';
+  el('editPurchase').value = Number(p.purchase_price || 0);
+  el('editMrp').value = Number(p.mrp || 0);
+  el('editSelling').value = Number(p.selling_price || 0);
+  el('editStock').value = Number(p.stock || 0);
+  el('editProductSection').style.display = 'block';
+  setMessage('editProductMessage', 'Editing: ' + p.name, false);
+  el('editProductSection').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+function cancelProductEdit() {
+  editingProductId = null;
+  el('editProductSection').style.display = 'none';
+  ['editProductId','editBarcode','editPname','editProductCategory','editPurchase','editMrp','editSelling','editStock'].forEach(id => el(id).value = '');
+  setMessage('editProductMessage', '', false);
+}
+
+async function updateProduct() {
+  const button = el('updateProductButton');
+  const name = el('editPname').value.trim();
+  const barcode = el('editBarcode').value.trim() || null;
+  const purchase = Number(el('editPurchase').value);
+  const mrp = Number(el('editMrp').value);
+  const selling = Number(el('editSelling').value);
+  const stock = Number(el('editStock').value);
+  const categoryId = Number(el('editProductCategory').value) || null;
+  if (!editingProductId || !name || !isValidProductMoney(purchase, true) ||
+      !isValidProductMoney(mrp, true) || !isValidProductMoney(selling, false) ||
+      !hasAtMostTwoDecimals(stock) || stock < 0) {
+    setMessage('editProductMessage', 'Enter valid product details. Prices must have up to 2 decimal places.', true);
+    return;
+  }
+  button.disabled = true;
+  setMessage('editProductMessage', 'Updating product...', false);
+  try {
+    if (barcode) {
+      const {data: duplicate, error: barcodeCheckError} = await db.from('products')
+        .select('id,name').eq('barcode', barcode).neq('id', editingProductId).maybeSingle();
+      if (barcodeCheckError) throw barcodeCheckError;
+      if (duplicate) {
+        setMessage('editProductMessage', 'This barcode is already assigned to "' + duplicate.name + '". Use a different barcode.', true);
+        return;
+      }
+    }
+    const {data,error} = await db.from('products').update({
+      barcode, name, category_id:categoryId, purchase_price:purchase, mrp, selling_price:selling, stock
+    }).eq('id', editingProductId).select('id').maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('No product updated. Please refresh and try again.');
+    setMessage('editProductMessage', 'Product updated successfully.', false);
+    cancelProductEdit();
+    await loadProducts();
+  } catch (error) {
+    setMessage('editProductMessage', 'Update failed: ' + error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function deleteProduct(productId) {
+  const p = allProducts.find(x => Number(x.id) === Number(productId));
+  if (!p) return;
+  if (!confirm('Delete product "' + p.name + '"? This cannot be undone.')) return;
+  try {
+    const {data,error} = await db.from('products').delete().eq('id', Number(productId)).select('id').maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('Product was not deleted. Refresh and try again.');
+    if (Number(editingProductId) === Number(productId)) cancelProductEdit();
+    setMessage('listMessage', 'Product deleted: ' + p.name, false);
+    await loadProducts();
+  } catch (error) {
+    const message = /foreign key|violates.*constraint/i.test(error.message)
+      ? 'This product is already used in bills or purchases. It cannot be deleted; edit it instead.'
+      : 'Delete failed: ' + error.message;
+    setMessage('listMessage', message, true);
+  }
+}
+
+
+
+async function downloadRsMartBackup() {
+  const button=el('backupButton');
+  const status=el('backupMessage');
+  const tables=['categories','products','sales','online_orders','online_order_items','sale_items','expenses','purchases',
+    'customers','customer_ledger','stock_adjustments','sales_returns'];
+  button.disabled=true;
+  status.className='small';
+  status.textContent='Collecting complete RS MART backup...';
+  try {
+    const backup={app:'RS MART Billing',format_version:2,created_at:new Date().toISOString(),tables:{}};
+    const counts={};
+    for(const table of tables) {
+      const rows=[];
+      const pageSize=1000;
+      for(let offset=0;;offset+=pageSize) {
+        const {data,error}=await db.from(table).select('*').order('id').range(offset,offset+pageSize-1);
+        if(error) throw new Error(table+': '+error.message);
+        const page=data||[];
+        rows.push(...page);
+        if(page.length<pageSize) break;
+      }
+      backup.tables[table]=rows;
+      counts[table]=rows.length;
+      status.textContent='Backup progress: '+table+' ('+rows.length+' records)';
+    }
+    const json=JSON.stringify(backup,null,2);
+    const blob=new Blob([json],{type:'application/json;charset=utf-8'});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');
+    const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+    link.href=url;
+    link.download='RS-MART-Full-Backup-'+stamp+'.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+    const total=Object.values(counts).reduce((sum,count)=>sum+count,0);
+    status.textContent='Full backup downloaded: '+total+' records across '+tables.length+' tables.';
+  } catch(error) {
+    status.className='error';
+    status.textContent='Backup failed: '+error.message+'. No complete backup was downloaded.';
+  } finally {
+    button.disabled=false;
+  }
+}
+
+async function restoreRsMartBackup() {
+  const button=el('restoreBackupButton');
+  const file=el('restoreBackupFile').files[0];
+  const status=el('backupMessage');
+  if(!file){status.className='error';status.textContent='Choose an RS MART JSON backup file first.';return;}
+  if(file.size>25*1024*1024){status.className='error';status.textContent='Backup file is larger than 25 MB.';return;}
+  if(!confirm('Restore this backup? This works only on a completely empty RS MART database. Existing data will never be overwritten.'))return;
+  button.disabled=true;status.className='small';status.textContent='Reading and validating backup...';
+  try{
+    const backup=JSON.parse(await file.text());
+    const tables=['categories','products','sales','online_orders','online_order_items','sale_items','expenses','purchases','customers','customer_ledger','stock_adjustments','sales_returns'];
+    if(backup && backup.tables && typeof backup.tables==='object') {
+      if(!Array.isArray(backup.tables.online_orders)) backup.tables.online_orders=[];
+      if(!Array.isArray(backup.tables.online_order_items)) backup.tables.online_order_items=[];
+    }
+    if(!backup||backup.app!=='RS MART Billing'||backup.format_version!==2||
+       !backup.tables||typeof backup.tables!=='object'||Array.isArray(backup.tables))
+      throw new Error('Unsupported or invalid RS MART backup format.');
+    for(const table of tables) {
+      const rows=backup.tables[table];
+      if(!Array.isArray(rows))throw new Error('Backup is missing valid data for '+table+'.');
+      if(rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))
+        throw new Error('Backup contains an invalid record in '+table+'.');
+    }
+    const total=tables.reduce((sum,table)=>sum+backup.tables[table].length,0);
+    if(!confirm('The selected file contains '+total+' records across 12 tables. Continue with restore?'))return;
+    status.textContent='Restoring '+total+' records. Please keep this page open...';
+    const {data,error}=await db.rpc('restore_rs_mart_backup',{p_backup:backup});
+    if(error)throw error;
+    await loadProducts();await loadPurchaseHistory();await loadExpenseHistory();await loadCustomers();await loadReturnableItems();
+    status.className='status';status.textContent='Restore successful: '+Number(data.restored_records||0)+' records restored across '+Number(data.tables||12)+' tables.';
+    el('restoreBackupFile').value='';
+  }catch(error){
+    status.className='error';status.textContent='Restore failed: '+error.message+'. No partial database restore was committed.';
+  }finally{button.disabled=false;}
+}
+
+async function adjustStock() {
+  const button=el('adjustStockButton'), productId=Number(el('adjustProduct').value);
+  const change=Number(el('adjustQuantity').value), reason=el('adjustReason').value.trim();
+  if(!Number.isInteger(productId)||productId<=0||!Number.isFinite(change)||!hasAtMostTwoDecimals(change)||change===0||reason.length<2){
+    setMessage('adjustStockMessage','Select product, enter a non-zero quantity (+/-) with up to 2 decimals, and reason.',true);return;
+  }
+  button.disabled=true;setMessage('adjustStockMessage','Saving stock adjustment...',false);
+  try{
+    const {data,error}=await db.rpc('adjust_product_stock',{p_product_id:productId,p_quantity_change:change,p_reason:reason});
+    if(error)throw error;
+    el('adjustQuantity').value='';el('adjustReason').value='';
+    setMessage('adjustStockMessage','Stock adjustment saved. Reference: '+data,false);
+    await loadProducts();
+    await loadStockAdjustmentHistory();
+  }catch(error){setMessage('adjustStockMessage','Adjustment failed: '+error.message,true);}
+  finally{button.disabled=false;}
+}
+
+async function loadStockAdjustmentHistory() {
+  try {
+    const { data, error } = await db.from('stock_adjustments')
+      .select('id,product_id,quantity_change,reason,stock_before,stock_after,created_at')
+      .order('created_at', { ascending: false }).limit(20);
+    if (error) throw error;
+    const rows = data || [];
+    const productName = id => {
+      const product = allProducts.find(p => Number(p.id) === Number(id));
+      return product ? product.name : 'Product #' + id;
+    };
+    el('stockAdjustmentHistory').innerHTML = !rows.length ? 'No stock adjustments recorded yet.' :
+      '<table><thead><tr><th>Date</th><th>Product</th><th>Change</th><th>Before</th><th>After</th><th>Reason</th></tr></thead><tbody>' +
+      rows.map(a => '<tr><td>' + formatIndiaDateTime(a.created_at) + '</td><td>' +
+        escapeHTML(productName(a.product_id)) + '</td><td>' + Number(a.quantity_change) +
+        '</td><td>' + Number(a.stock_before) + '</td><td>' + Number(a.stock_after) +
+        '</td><td>' + escapeHTML(a.reason || '') + '</td></tr>').join('') + '</tbody></table>';
+    const exportButton = el('exportStockAdjustmentsCsv');
+    if (exportButton) exportButton.onclick = () => {
+      if (!rows.length) {
+        setMessage('adjustStockMessage', 'No stock adjustment records available to export.', true);
+        return;
+      }
+      const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const csvRows = [
+        ['Date', 'Product', 'Quantity Change', 'Stock Before', 'Stock After', 'Reason'],
+        ...rows.map(a => [a.created_at || '', productName(a.product_id), a.quantity_change, a.stock_before, a.stock_after, a.reason || ''])
+      ];
+      const csv = '\uFEFF' + csvRows.map(row => row.map(csvCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Stock-Adjustment-History.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    };
+  } catch (error) {
+    el('stockAdjustmentHistory').textContent = 'Could not load stock adjustment history: ' + error.message;
+  }
+}
+
+async function loadReturnableItems() {
+  try{
+    const {data,error}=await db.rpc('get_returnable_sale_items');
+    if(error)throw error;
+    const rows=data||[];
+    el('returnSaleItem').innerHTML='<option value="">Select sold item / bill</option>'+rows.map(r=>
+      '<option value="'+Number(r.sale_item_id)+'" data-remaining="'+Number(r.remaining_quantity)+'">'+
+      escapeHTML(r.bill_number)+' | '+escapeHTML(r.product_name)+' | Sold '+Number(r.sold_quantity)+
+      ' | Returned '+Number(r.returned_quantity)+' | Left '+Number(r.remaining_quantity)+'</option>').join('');
+    el('returnHistory').textContent=rows.length?'Returnable sold items: '+rows.length:'No returnable sold items found.';
+  }catch(error){el('returnHistory').textContent='Could not load returnable items: '+error.message;}
+}
+
+async function loadSalesReturnHistory() {
+  try {
+    const { data, error } = await db.from('sales_returns')
+      .select('id,sale_id,product_id,quantity,unit_price,total,note,created_at')
+      .order('created_at', { ascending: false }).limit(50);
+    if (error) throw error;
+    const rows = data || [];
+    const saleIds = [...new Set(rows.map(r => r.sale_id).filter(Boolean))];
+    let billsById = {};
+    if (saleIds.length) {
+      const result = await db.from('sales').select('id,bill_number').in('id', saleIds);
+      if (result.error) throw result.error;
+      billsById = Object.fromEntries((result.data || []).map(b => [String(b.id), b.bill_number]));
+    }
+    const productName = id => {
+      const p = allProducts.find(item => Number(item.id) === Number(id));
+      return p ? p.name : 'Product #' + id;
+    };
+    el('salesReturnHistory').innerHTML = !rows.length ? 'No sales returns recorded yet.' :
+      '<table><thead><tr><th>Date</th><th>Bill</th><th>Product</th><th>Qty</th><th>Rate</th><th>Total</th><th>Reason</th></tr></thead><tbody>' +
+      rows.map(r => '<tr><td>' + formatIndiaDateTime(r.created_at) + '</td><td>' +
+        escapeHTML(billsById[String(r.sale_id)] || String(r.sale_id || '')) + '</td><td>' +
+        escapeHTML(productName(r.product_id)) + '</td><td>' + Number(r.quantity) +
+        '</td><td>₹' + Number(r.unit_price).toFixed(2) + '</td><td>₹' +
+        Number(r.total).toFixed(2) + '</td><td>' + escapeHTML(r.note || '') + '</td></tr>').join('') +
+      '</tbody></table><p class="small">Showing latest ' + rows.length + ' returns.</p>';
+    const button = el('exportSalesReturnsCsv');
+    button.disabled = !rows.length;
+    button.onclick = () => {
+      if (!rows.length) return;
+      const cell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const csvRows = [
+        ['Date', 'Bill Number', 'Product', 'Quantity', 'Unit Price', 'Total', 'Reason'],
+        ...rows.map(r => [r.created_at || '', billsById[String(r.sale_id)] || r.sale_id || '',
+          productName(r.product_id), r.quantity, r.unit_price, r.total, r.note || ''])
+      ];
+      const csv = '\uFEFF' + csvRows.map(row => row.map(cell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Sales-Returns.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    };
+  } catch (error) {
+    el('salesReturnHistory').textContent = 'Could not load sales return history: ' + error.message;
+  }
+}
+
+async function processSalesReturn() {
+  const button=el('processReturnButton'), saleItemId=Number(el('returnSaleItem').value);
+  const qty=Number(el('returnQuantity').value), note=el('returnNote').value.trim();
+  const option=el('returnSaleItem').selectedOptions[0];
+  const remaining=option?Number(option.dataset.remaining):0;
+  // Return quantities may be fractional (for weighed or partial items).
+  // The database column and return RPC both use numeric quantities.
+  if(!Number.isInteger(saleItemId)||saleItemId<=0||!Number.isFinite(qty)||qty<=0||
+     !hasAtMostTwoDecimals(qty)||qty>remaining+0.000001){
+    setMessage('returnMessage','Select sold item and enter a valid quantity (up to 2 decimal places) within the remaining return quantity.',true);return;
+  }
+  if(!confirm('Confirm return of '+qty+' item(s)? Stock will be increased.'))return;
+  button.disabled=true;setMessage('returnMessage','Processing sales return...',false);
+  try{
+    const {data,error}=await db.rpc('process_sales_return',{
+      p_sale_item_id:saleItemId,p_quantity:qty,p_note:note||null
+    });
+    if(error)throw error;
+    el('returnQuantity').value='';el('returnNote').value='';
+    setMessage('returnMessage','Sales return saved. Stock updated. Return ID: '+data,false);
+    await loadProducts();await loadReturnableItems();await loadCustomers();await loadSalesReturnHistory();
+  }catch(error){setMessage('returnMessage','Return failed: '+error.message,true);}
+  finally{button.disabled=false;}
+}
+
+async function loadCategories() {
+  try {
+    const { data, error } = await db.from('categories').select('id,name').order('name');
+    if (error) throw error;
+    allCategories = data || [];
+    const options = '<option value="">Select Category</option>' + allCategories.map(c =>
+      '<option value="' + Number(c.id) + '">' + escapeHTML(c.name) + '</option>'
+    ).join('');
+    el('productCategory').innerHTML = options;
+    el('editProductCategory').innerHTML = options;
+  } catch (error) {
+    setMessage('productMessage', 'Could not load categories: ' + error.message, true);
+  }
+}
+
+async function loadProducts() {
+  setMessage('listMessage', 'Loading products...', false);
+  try {
+    const { data, error } = await db.from('products')
+      .select('id,barcode,name,category_id,purchase_price,mrp,selling_price,stock')
+      .eq('is_active', true)
+      .order('name');
+
+    if (error) throw error;
+
+    allProducts = data || [];
+    el('productOptions').innerHTML = allProducts.map(p =>
+      '<option value="' + escapeHTML(p.name) + '"></option>'
+    ).join('');
+    el('labelProduct').innerHTML = '<option value="">Select product</option>' +
+      allProducts.map(p => '<option value="' + p.id + '">' + escapeHTML(p.name) + '</option>').join('');
+    el('adjustProduct').innerHTML = '<option value="">Select product</option>' +
+      allProducts.map(p => '<option value="' + p.id + '">' + escapeHTML(p.name) + ' (Stock: ' + Number(p.stock || 0) + ')</option>').join('');
+    el('purchaseProduct').innerHTML = '<option value="">Select product</option>' +
+      allProducts.map(p => '<option value="' + p.id + '">' + escapeHTML(p.name) +
+      ' (Stock: ' + Number(p.stock || 0) + ')</option>').join('');
+
+    const outOfStock = allProducts.filter(p => Number(p.stock || 0) <= 0);
+    const lowStock = allProducts.filter(p => Number(p.stock || 0) > 0 && Number(p.stock || 0) <= 5);
+    const visibleProducts = showOnlyStockAlerts
+      ? allProducts.filter(p => Number(p.stock || 0) <= 5)
+      : allProducts;
+    el('productList').innerHTML = visibleProducts.map(p => {
+      const stock = Number(p.stock || 0);
+      const status = stock <= 0 ? ' <strong style="color:#c62828">OUT OF STOCK</strong>' :
+        stock <= 5 ? ' <strong style="color:#b26a00">LOW STOCK</strong>' : '';
+      return '<tr><td>' + escapeHTML(p.barcode || '') + '</td>' +
+        '<td>' + escapeHTML(p.name) + '</td>' +
+        '<td>' + escapeHTML((allCategories.find(c => Number(c.id) === Number(p.category_id)) || {}).name || '-') + '</td>' +
+        '<td>₹' + Number(p.selling_price || 0).toFixed(2) + '</td>' +
+        '<td>' + stock + status + '</td>' +
+        '<td><button type="button" onclick="startProductEdit(' + Number(p.id) + ')">Edit</button> ' +
+        '<button type="button" class="remove" onclick="deleteProduct(' + Number(p.id) + ')">Delete</button></td></tr>';
+    }).join('');
+
+    const totalUnits = allProducts.reduce((sum, p) => sum + Number(p.stock || 0), 0);
+    const stockCostValue = allProducts.reduce((sum, p) =>
+      sum + Number(p.stock || 0) * Number(p.purchase_price || 0), 0);
+    const stockRetailValue = allProducts.reduce((sum, p) =>
+      sum + Number(p.stock || 0) * Number(p.selling_price || 0), 0);
+    el('inventorySummary').innerHTML =
+      '<strong>Inventory Summary</strong><br>' +
+      'Products: ' + allProducts.length +
+      ' | Total Units: ' + totalUnits.toFixed(2) +
+      '<br>Stock Purchase Value: ₹' + stockCostValue.toFixed(2) +
+      ' | Potential Sales Value: ₹' + stockRetailValue.toFixed(2);
+    const alert = el('stockAlert');
+    alert.textContent = 'Out of stock: ' + outOfStock.length +
+      ' | Low stock (5 or less): ' + lowStock.length;
+    alert.className = outOfStock.length ? 'error' : lowStock.length ? 'small' : 'status';
+    setMessage('listMessage', allProducts.length + ' product(s) loaded.', false);
+  } catch (error) {
+    setMessage('listMessage', 'Could not load products: ' + error.message, true);
+  }
+}
+
+el('product').addEventListener('change', function() {
+  const typedName = this.value.trim().toLowerCase();
+  const selected = allProducts.find(p => String(p.name).toLowerCase() === typedName);
+  el('price').value = selected ? Number(selected.selling_price).toFixed(2) : '';
+});
+
+function addItem() {
+  const name = el('product').value.trim();
+  const selected = allProducts.find(p =>
+    String(p.name).toLowerCase() === name.toLowerCase() ||
+    (p.barcode && String(p.barcode).trim() === name)
+  );
+  if (selected && !el('price').value) {
+    el('price').value = Number(selected.selling_price).toFixed(2);
+  }
+  const price = Number(el('price').value);
+  const qty = Number(el('qty').value);
+
+  if (!selected) {
+    setMessage('message', 'Please select a product from the product list.', true);
+    return;
+  }
+  if (!Number.isFinite(price) || price <= 0 ||
+      Math.abs(price * 100 - Math.round(price * 100)) > 1e-7 ||
+      !hasAtMostTwoDecimals(qty) || qty <= 0) {
+    setMessage('message', 'Enter a valid price and whole-number quantity.', true);
+    return;
+  }
+
+  const existing = cart.find(item => String(item.product_id) === String(selected.id));
+  const alreadyInCart = existing ? existing.qty : 0;
+  if (alreadyInCart + qty > Number(selected.stock)) {
+    setMessage('message', 'Insufficient stock. Available stock: ' + selected.stock, true);
+    return;
+  }
+
+  if (existing) {
+    if (existing.price !== price) {
+      setMessage('message', 'This product is already in the bill at another price. Remove it first.', true);
+      return;
+    }
+    existing.qty += qty;
+  } else {
+    cart.push({
+      product_id: selected.id,
+      name: selected.name,
+      mrp: Number(selected.mrp || 0),
+      price: price,
+      qty: qty
+    });
+  }
+
+  render();
+  el('product').value = '';
+  el('price').value = '';
+  el('qty').value = '1';
+  el('product').focus();
+  setMessage('message', 'Product added to bill.', false);
+}
+
+function addOtherItem() {
+  const name = el('otherItemName').value.trim();
+  const qty = Number(el('otherItemQty').value);
+  const price = Number(el('otherItemPrice').value);
+  if (!name || !hasAtMostTwoDecimals(qty) || qty <= 0 ||
+      !Number.isFinite(price) || price <= 0 ||
+      Math.abs(price * 100 - Math.round(price * 100)) > 1e-7) {
+    setMessage('otherItemMessage', 'Enter item name, valid quantity and price.', true);
+    return;
+  }
+  cart.push({ product_id: null, name, mrp: price, price, qty, is_other: true });
+  render();
+  el('otherItemName').value = '';
+  el('otherItemQty').value = '1';
+  el('otherItemPrice').value = '';
+  el('otherItemName').focus();
+  setMessage('otherItemMessage', 'Other item added to bill (not included in stock).', false);
+}
+
+function getBillSubtotal() {
+  const cents = cart.reduce((sum, item) =>
+    sum + Math.round(Math.round(item.price * 100) * item.qty), 0);
+  return cents / 100;
+}
+
+function getBillDiscount() {
+  return 0;
+}
+
+function getBillTotal() {
+  return Math.round((getBillSubtotal() - getBillDiscount()) * 100) / 100;
+}
+
+function render() {
+  el('items').innerHTML = cart.map((item, index) => {
+    const amount = Math.round(Math.round(item.price * 100) * item.qty) / 100;
+    const mrp = Number(item.mrp || 0);
+    const unitSaving = Math.max(0, mrp - item.price);
+    const itemSaving = Math.round(unitSaving * 100) / 100 * item.qty;
+    return '<tr>' +
+      '<td>' + escapeHTML(item.name) + '</td>' +
+      '<td>' + item.qty + '</td>' +
+      '<td>₹' + mrp.toFixed(2) + '</td>' +
+      '<td>₹' + item.price.toFixed(2) + '</td>' +
+      '<td style="color:#16833b;font-weight:bold">₹' + itemSaving.toFixed(2) + '</td>' +
+      '<td>₹' + amount.toFixed(2) + '</td>' +
+      '<td class="no-print"><button class="remove" type="button" onclick="removeItem(' + index + ')">X</button></td>' +
+      '</tr>';
+  }).join('');
+  const subtotal = getBillSubtotal();
+  const discount = getBillDiscount();
+  const productSavings = cart.reduce((sum, item) =>
+    sum + Math.max(0, Number(item.mrp || 0) - item.price) * item.qty, 0);
+  const savingsRow = el('productSavingsRow');
+  if (savingsRow) el('productSavingsDisplay').textContent = productSavings.toFixed(2);
+  const totalSavings = productSavings;
+  if (el('totalSavingsDisplay')) el('totalSavingsDisplay').textContent = totalSavings.toFixed(2);
+  el('subtotal').textContent = subtotal.toFixed(2);
+  el('total').textContent = Number.isFinite(discount) && discount <= subtotal
+    ? (subtotal - discount).toFixed(2) : '—';
+}
+
+function removeItem(index) {
+  cart.splice(index, 1);
+  render();
+}
+
+function updateSplitPaymentFields() {
+  const split = el('payment').value === 'Cash + PhonePe';
+  el('splitPaymentFields').style.display = split ? 'block' : 'none';
+  el('billCustomer').style.display = el('payment').value === 'Customer Credit' ? 'block' : 'none';
+}
+let billPrintInProgress = false;
+async function printBill() {
+  if (billPrintInProgress) return;
+  if (!cart.length) {
+    alert('Add products first.');
+    return;
+  }
+  billPrintInProgress = true;
+  const printButton = el('printBillButton');
+  if (printButton) printButton.disabled = true;
+  try {
+    const saved = await saveBill({ keepCartForPrint: true });
+    if (!saved) {
+      billPrintInProgress = false;
+      if (printButton) printButton.disabled = false;
+      return;
+    }
+    el('receiptPrintDate').textContent = 'Date: ' + new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short'
+    }).format(new Date());
+    const method = el('payment').value;
+    const cash = Number(el('cashPaymentAmount').value || 0);
+    const upi = Number(el('upiPaymentAmount').value || 0);
+    el('receiptPrintPayment').textContent = 'Payment: ' + method +
+      (method === 'Cash + PhonePe' ? ' (Cash ₹' + cash.toFixed(2) + ' + PhonePe ₹' + upi.toFixed(2) + ')' : '');
+    let printFinished = false;
+    const finishPrintedBill = () => {
+      if (printFinished) return;
+      printFinished = true;
+      window.removeEventListener('afterprint', finishPrintedBill);
+      cart = [];
+      render();
+      el('payment').value = 'Cash';
+      el('cashPaymentAmount').value = '';
+      el('upiPaymentAmount').value = '';
+      
+async function loadOnlineOrdersFromBilling() {
+  const box=el('onlineOrdersBillingList');
+  if(!box)return;
+  box.textContent='Loading online orders...';
+  try {
+    const {data,error}=await db.from('online_orders')
+      .select('id,order_number,customer_name,phone,address,city,pincode,payment_method,total,status,sale_id,created_at,online_order_items(product_name,quantity,unit_price,selected_size,selected_color)')
+      .order('created_at',{ascending:false}).limit(100);
+    if(error)throw error;
+    if(!data||!data.length){box.innerHTML='<p class="small">No online orders yet.</p>';return;}
+    box.innerHTML=data.map(o=>{
+      const items=(o.online_order_items||[]).map(i=>
+        escapeHTML(i.product_name)+' × '+Number(i.quantity)+
+        (i.selected_size?' · Size: '+escapeHTML(i.selected_size):'')+
+        (i.selected_color?' · Colour: '+escapeHTML(i.selected_color):'')+
+        ' · ₹'+Number(i.unit_price||0).toFixed(2)
+      ).join('<br>');
+      const statuses=['Accepted','Packed','Out for Delivery','Cancelled'];
+      const statusControl=o.sale_id
+        ? '<p><strong>Billing Sale ID:</strong> '+Number(o.sale_id)+' · Completed</p>'
+        : o.status==='Cancelled'
+          ? '<p><strong>Status:</strong> Cancelled (stock restored)</p>'
+          : '<label>Status <select id="online-status-'+o.id+'">'+statuses.map(s=>'<option value="'+s+'" '+(o.status===s?'selected':'')+'>'+s+'</option>').join('')+'</select></label> <button type="button" onclick="saveOnlineOrderStatusFromBilling('+o.id+')">Update Status</button>'+
+            (o.status==='Out for Delivery' ? ' <button type="button" style="background:#16833b" onclick="convertOnlineOrderToBillingSale('+o.id+')">Delivered & Paid – Create Bill</button>' : '');
+      return '<article style="border:1px solid #ddd;border-radius:8px;padding:12px;margin:10px 0">'+
+        '<p><strong>'+escapeHTML(o.order_number)+'</strong> · '+formatIndiaDateTime(o.created_at)+'</p>'+
+        '<p>'+escapeHTML(o.customer_name)+' · '+escapeHTML(o.phone)+'</p>'+
+        '<p>'+escapeHTML(o.address)+', '+escapeHTML(o.city)+' '+escapeHTML(o.pincode||'')+'</p>'+
+        '<p>Payment: '+escapeHTML(o.payment_method)+' · <strong>₹'+Number(o.total||0).toFixed(2)+'</strong></p>'+
+        '<p>Items:<br>'+items+'</p><p>Current status: <strong>'+escapeHTML(o.status)+'</strong></p>'+statusControl+
+        '</article>';
+    }).join('');
+    const pending=data.filter(o=>!o.sale_id&&o.status!=='Cancelled').length;
+    el('onlineOrdersBillingMessage').textContent=data.length+' order(s) loaded · '+pending+' active order(s).';
+  } catch(error) {
+    box.textContent='Could not load online orders: '+error.message;
+  }
+}
+
+async function saveOnlineOrderStatusFromBilling(orderId) {
+  const status=el('online-status-'+orderId)?.value;
+  if(!status)return;
+  if(status==='Cancelled'&&!confirm('Cancel this online order? Reserved stock will be added back.'))return;
+  try {
+    const {error}=await db.rpc('update_online_order_status',{p_order_id:orderId,p_status:status});
+    if(error)throw error;
+    await loadOnlineOrdersFromBilling();
+    await loadProducts();
+  } catch(error) {
+    alert('Order status update failed: '+error.message);
+  }
+}
+
+async function convertOnlineOrderToBillingSale(orderId) {
+  if(!confirm('Confirm this order has been delivered and payment has been collected? This will create a billing sale without deducting stock again.'))return;
+  try {
+    const {data,error}=await db.rpc('convert_online_order_to_sale',{p_order_id:orderId});
+    if(error)throw error;
+    alert('Billing sale created successfully. Sale ID: '+data);
+    await loadOnlineOrdersFromBilling();
+    if(document.getElementById('salesHistoryBox'))await showSalesHistory();
+  } catch(error) {
+    alert('Could not create billing sale: '+error.message);
+  }
+}
+
+
+
+updateSplitPaymentFields();
+      billPrintInProgress = false;
+      if (printButton) printButton.disabled = false;
+      setMessage('paymentStatus', 'Bill saved successfully. Print dialog closed.', false);
+      if (document.getElementById('salesHistoryBox')) showSalesHistory();
+    };
+    window.addEventListener('afterprint', finishPrintedBill);
+    window.print();
+  } catch (error) {
+    billPrintInProgress = false;
+    if (printButton) printButton.disabled = false;
+    setMessage('paymentStatus', 'Bill print failed: ' + error.message, true);
+  }
+}
+
+function setProfitDateDefaults() {
+  const indiaParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date());
+  const indiaDate = Object.fromEntries(indiaParts.map(part => [part.type, part.value]));
+  const localDate = indiaDate.year + '-' + indiaDate.month + '-' + indiaDate.day;
+  el('profitStartDate').value = localDate;
+  el('profitEndDate').value = localDate;
+}
+
+function printProfitLossReport() {
+  const report = el('profitLossResult');
+  if (!report || !report.textContent.trim() || /Select dates|Calculating report|Could not load/i.test(report.textContent)) {
+    alert('First load a valid Profit & Loss report.');
+    return;
+  }
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    alert('Print window blocked. Allow pop-ups for RS MART and try again.');
+    return;
+  }
+  const content = report.cloneNode(true);
+  content.querySelectorAll('button').forEach(button => button.remove());
+  printWindow.document.open();
+  printWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>RS MART Profit & Loss</title><style>body{font:14px Arial,sans-serif;color:#222;padding:20px}h2{color:#d97706}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:8px;border:1px solid #ccc;text-align:left}.error{color:#b91c1c}.status{color:#16833b}@media print{body{padding:0}}</style></head><body><h2>RS MART - Profit & Loss Report</h2></body></html>');
+  printWindow.document.body.appendChild(content);
+  printWindow.document.close();
+  printWindow.focus();
+  setTimeout(() => { printWindow.print(); }, 300);
+}
+
+async function loadProfitLossReport() {
+  const start = el('profitStartDate').value;
+  const end = el('profitEndDate').value;
+  if (!start || !end || start > end) {
+    el('profitLossResult').textContent = 'Please select a valid date range.';
+    return;
+  }
+  el('profitLossResult').textContent = 'Calculating report...';
+  try {
+    const { data, error } = await db.rpc('get_profit_loss_report', {
+      p_start: start,
+      p_end: end
+    });
+    if (error) throw error;
+    const r = (data || [])[0];
+    if (!r) throw new Error('No report data returned.');
+    const { data: expenseBreakdown, error: expenseBreakdownError } = await db.rpc('get_expense_category_totals', {
+      p_start: start,
+      p_end: end
+    });
+    if (expenseBreakdownError) throw expenseBreakdownError;
+    const exportButton = el('exportProfitLossCsv');
+    exportButton.disabled = false;
+    el('printProfitLossReport').disabled = false;
+    exportButton.onclick = () => {
+      const cell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const csvRows = [
+        ['RS MART - Profit & Loss Report'],
+        ['From Date', start],
+        ['To Date', end],
+        ['Net Sales (after returns)', Number(r.total_sales || 0).toFixed(2)],
+        ['Net Cost of Goods Sold (after returned stock)', Number(r.cost_of_goods || 0).toFixed(2)],
+        ['Gross Profit (cost-tracked items)', Number(r.tracked_gross_profit || 0).toFixed(2)],
+        ['Recorded Expenses', Number(r.total_expenses || 0).toFixed(2)],
+        ['Tracked Profit after Expenses', Number(r.tracked_profit_after_expenses || 0).toFixed(2)],
+        ['Uncosted Sale Item Rows', uncosted],
+        [],
+        ['Expense Category', 'Total'],
+        ...(expenseBreakdown || []).map(e => [e.category || '', Number(e.total_amount || 0).toFixed(2)])
+      ];
+      const csv = '\uFEFF' + csvRows.map(row => row.map(cell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Profit-Loss-' + start + '-to-' + end + '.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    };
+    const money = n => '₹' + Number(n || 0).toFixed(2);
+    const uncosted = Number(r.uncosted_sale_items || 0);
+    const expenseRows = (expenseBreakdown || []).length
+      ? '<table><thead><tr><th>Expense Category</th><th>Total</th></tr></thead><tbody>' +
+        expenseBreakdown.map(e => '<tr><td>' + escapeHTML(e.category) + '</td><td>' + money(e.total_amount) + '</td></tr>').join('') +
+        '</tbody></table>'
+      : '<p class="small">No expenses recorded for this date range.</p>';
+    el('profitLossResult').innerHTML =
+      '<p>Net Sales (after returns): <strong>' + money(r.total_sales) + '</strong></p>' +
+      '<p>Net Cost of Goods Sold (after returned stock): ' + money(r.cost_of_goods) + '</p>' +
+      '<p>Gross Profit (cost-tracked items): <strong>' + money(r.tracked_gross_profit) + '</strong></p>' +
+      '<p>Recorded Expenses: ' + money(r.total_expenses) + '</p>' +
+      '<h3>Expense Category Breakdown</h3>' + expenseRows +
+      '<p>Tracked Profit after Expenses: <strong>' + money(r.tracked_profit_after_expenses) + '</strong></p>' +
+      (uncosted ? '<p class="error">Warning: ' + uncosted + ' sold item row(s) have no saved purchase cost. Historical profit is incomplete.</p>' :
+        '<p class="status">All sold items in this date range have saved purchase costs.</p>') +
+      '<p class="small">Purchase cost is saved at the time of each new sale. This report is not a full statutory accounting statement.</p>';
+  } catch (error) {
+    el('profitLossResult').textContent = 'Could not load Profit & Loss: ' + error.message;
+  }
+}
+
+async function loadCustomers() {
+  try {
+    const { data, error } = await db.rpc('get_customers');
+    if (error) throw error;
+    const rows = data || [];
+    el('paymentCustomer').innerHTML = '<option value="">Select customer</option>' + rows.map(x =>
+      '<option value="' + x.id + '">' + escapeHTML(x.name) + (x.phone ? ' - ' + escapeHTML(x.phone) : '') + '</option>').join('');
+    el('billCustomer').innerHTML = '<option value="">Select customer for credit bill</option>' + rows.map(x =>
+      '<option value="' + x.id + '">' + escapeHTML(x.name) + ' (Due: ₹' + Number(x.balance).toFixed(2) + ')</option>').join('');
+    el('ledgerCustomer').innerHTML = '<option value="">Select customer</option>' + rows.map(x =>
+      '<option value="' + x.id + '">' + escapeHTML(x.name) + '</option>').join('');
+    const totalOutstanding = rows.reduce((sum, x) => sum + Math.max(0, Number(x.balance || 0)), 0);
+    const customersWithDue = rows.filter(x => Number(x.balance || 0) > 0);
+    el('customerList').innerHTML = !rows.length ? 'No customers added yet.' :
+      '<p><strong>Total Outstanding: ₹' + totalOutstanding.toFixed(2) +
+      '</strong> | Customers with Due: ' + customersWithDue.length + '</p>' +
+      '<button type="button" id="exportCustomerBalancesCsv" style="margin:8px 0">Download Customer Balances (CSV)</button>' +
+      '<input id="customerBalanceSearch" type="search" placeholder="Search customer name or mobile" style="width:100%;padding:10px;margin:8px 0">' +
+      '<p id="customerBalanceCount" class="small" aria-live="polite"></p>' +
+      '<table><thead><tr><th>Customer</th><th>Mobile</th><th>Balance Due</th></tr></thead><tbody id="customerBalanceRows">' +
+      rows.map(x => '<tr><td>' + escapeHTML(x.name) + '</td><td>' + escapeHTML(x.phone || '') +
+      '</td><td>₹' + Number(x.balance).toFixed(2) + '</td></tr>').join('') + '</tbody></table>';
+    el('exportCustomerBalancesCsv').addEventListener('click', () => {
+      const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const header = ['Customer Name','Mobile','Balance Due'];
+      const dataRows = rows.map(customer => [
+        customer.name || '', customer.phone || '', Number(customer.balance || 0).toFixed(2)
+      ]);
+      const csv = [header, ...dataRows].map(row => row.map(csvCell).join(',')).join('\\r\\n');
+      const blob = new Blob(['\\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Customer-Balances.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    });
+    const customerSearch = el('customerBalanceSearch');
+    customerSearch.addEventListener('input', () => {
+      const query = customerSearch.value.trim().toLowerCase();
+      const customerRows = Array.from(el('customerBalanceRows').rows);
+      let shown = 0;
+      customerRows.forEach(row => {
+        const matches = !query || row.textContent.toLowerCase().includes(query);
+        row.hidden = !matches;
+        if (matches) shown++;
+      });
+      el('customerBalanceCount').textContent = shown + ' of ' + customerRows.length + ' customers shown.';
+    });
+    el('customerBalanceCount').textContent = rows.length + ' customer(s) shown.';
+  } catch (error) { el('customerList').textContent = 'Could not load customers: ' + error.message; }
+}
+async function loadCustomerLedger() {
+  const customerId = Number(el('ledgerCustomer').value);
+  if (!Number.isInteger(customerId) || customerId <= 0) {
+    el('customerLedger').textContent = 'Please select a customer.';
+    return;
+  }
+  el('customerLedger').textContent = 'Loading customer ledger...';
+  try {
+    const { data, error } = await db.rpc('get_customer_ledger', {
+      p_customer_id: customerId,
+      p_limit: 100
+    });
+    if (error) throw error;
+    const rows = data || [];
+    const exportButton = el('exportCustomerLedgerCsv');
+    el('printCustomerLedgerButton').disabled = !rows.length;
+    exportButton.disabled = !rows.length;
+    exportButton.onclick = () => {
+      if (!rows.length) return;
+      const selectedCustomer = el('ledgerCustomer').selectedOptions[0];
+      const customerName = selectedCustomer ? selectedCustomer.textContent : 'Customer';
+      const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+      const csvRows = [
+        ['Customer', customerName],
+        [],
+        ['Date', 'Details', 'Debit', 'Payment', 'Balance'],
+        ...rows.map(r => [
+          r.created_at || '',
+          r.bill_number ? 'Bill ' + r.bill_number : (r.note || (r.entry_type === 'credit' ? 'Payment received' : 'Credit sale')),
+          r.entry_type === 'debit' ? Number(r.amount) : 0,
+          r.entry_type === 'credit' ? Number(r.amount) : 0,
+          Number(r.running_balance)
+        ])
+      ];
+      const csv = '\uFEFF' + csvRows.map(row => row.map(csvCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'RS-Mart-Customer-Ledger.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    };
+    if (!rows.length) {
+      el('customerLedger').textContent = 'No credit bills or payments recorded for this customer.';
+      return;
+    }
+    el('customerLedger').innerHTML =
+      '<table><thead><tr><th>Date</th><th>Details</th><th>Debit</th><th>Payment</th><th>Balance</th></tr></thead><tbody>' +
+      rows.map(r => {
+        const debit = r.entry_type === 'debit' ? Number(r.amount) : 0;
+        const credit = r.entry_type === 'credit' ? Number(r.amount) : 0;
+        const details = r.bill_number ? 'Bill ' + escapeHTML(r.bill_number) :
+          escapeHTML(r.note || (r.entry_type === 'credit' ? 'Payment received' : 'Credit sale'));
+        return '<tr><td>' + formatIndiaDateTime(r.created_at) +
+          '</td><td>' + details + '</td><td>₹' + debit.toFixed(2) +
+          '</td><td>₹' + credit.toFixed(2) + '</td><td>₹' +
+          Number(r.running_balance).toFixed(2) + '</td></tr>';
+      }).join('') + '</tbody></table><p class="small">Showing latest ' +
+      rows.length + ' entries. Balance is calculated from the full customer history.</p>';
+  } catch (error) {
+    el('customerLedger').textContent = 'Could not load customer ledger: ' + error.message;
+  }
+}
+
+
+function printCustomerLedger() {
+  const ledger = el('customerLedger');
+  if (!ledger || !ledger.querySelector('table')) {
+    alert('Please load a customer ledger first.');
+    return;
+  }
+  const selectedCustomer = el('ledgerCustomer').selectedOptions[0];
+  const customerName = selectedCustomer ? selectedCustomer.textContent : 'Customer';
+  const printWindow = window.open('', '_blank', 'width=900,height=700');
+  if (!printWindow) {
+    alert('Please allow pop-ups to print the customer ledger.');
+    return;
+  }
+  printWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>RS Mart Customer Ledger</title><style>body{font-family:Arial,sans-serif;padding:20px;color:#111}h2{margin-bottom:4px}p{color:#555}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #bbb;padding:8px;text-align:left;font-size:12px}th{background:#f2f2f2}@media print{body{padding:0}}</style></head><body><h2>RS MART</h2><h3>Customer Ledger: ' + escapeHTML(customerName) + '</h3>' + ledger.innerHTML + '</body></html>');
+  printWindow.document.close();
+  printWindow.focus();
+  setTimeout(() => { printWindow.print(); }, 300);
+}
+
+async function saveCustomer() {
+  const button=el('saveCustomerButton'), name=el('customerName').value.trim(), phone=el('customerPhone').value.trim();
+  if(!name){setMessage('customerMessage','Enter customer name.',true);return;}
+  button.disabled=true;
+  try {
+    const {data,error}=await db.rpc('save_customer',{p_name:name,p_phone:phone||null});
+    if(error) throw error;
+    el('customerName').value=''; el('customerPhone').value='';
+    setMessage('customerMessage','Customer saved successfully. ID: '+data,false); await loadCustomers();
+  } catch(error){setMessage('customerMessage','Customer save failed: '+error.message,true);}
+  finally{button.disabled=false;}
+}
+async function receiveCustomerPayment() {
+  const button=el('receiveCustomerPaymentButton');
+  const customerId=Number(el('paymentCustomer').value), amount=Number(el('customerPaymentAmount').value);
+  if(!Number.isInteger(customerId)||customerId<=0||!Number.isFinite(amount)||amount<=0){
+    setMessage('customerPaymentMessage','Select customer and enter valid amount.',true);return;
+  }
+  button.disabled=true;
+  setMessage('customerPaymentMessage','Saving customer payment...',false);
+  try{
+    const {error}=await db.rpc('add_customer_payment',{p_customer_id:customerId,p_amount:amount,p_note:el('customerPaymentNote').value.trim()||null});
+    if(error) throw error;
+    el('customerPaymentAmount').value='';el('customerPaymentNote').value='';
+    setMessage('customerPaymentMessage','Customer payment saved.',false);await loadCustomers();
+  }catch(error){setMessage('customerPaymentMessage','Payment failed: '+error.message,true);}
+  finally{button.disabled=false;}
+}
+
+async function saveBill(options = {}) {
+  if (!cart.length) {
+    setMessage('paymentStatus', 'Add products before saving the bill.', true);
+    return false;
+  }
+
+  const button = el('saveBillButton');
+  const paymentMethod = el('payment').value;
+  const customerId = Number(el('billCustomer').value);
+  const cashAmount = paymentMethod === 'Cash + PhonePe' ? Number(el('cashPaymentAmount').value || 0) :
+    paymentMethod === 'Cash' ? getBillTotal() : 0;
+  const upiAmount = paymentMethod === 'Cash + PhonePe' ? Number(el('upiPaymentAmount').value || 0) :
+    paymentMethod === 'UPI' ? getBillTotal() : 0;
+  if (paymentMethod === 'Customer Credit' &&
+      (!Number.isInteger(customerId) || customerId <= 0)) {
+    setMessage('paymentStatus', 'Select a customer before saving a credit bill.', true);
+    el('billCustomer').focus();
+    return false;
+  }
+  const subtotal = getBillSubtotal();
+  const discount = getBillDiscount();
+  if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
+    setMessage('paymentStatus', 'Enter a valid discount not greater than the bill subtotal.', true);
+    return false;
+  }
+  const total = Math.round((subtotal - discount) * 100) / 100;
+  if (paymentMethod === 'Cash + PhonePe' &&
+      (!Number.isFinite(cashAmount) || !Number.isFinite(upiAmount) ||
+       cashAmount < 0 || upiAmount < 0 ||
+       Math.abs(cashAmount + upiAmount - total) > 0.01 ||
+       (cashAmount === 0 && upiAmount === 0))) {
+    setMessage('paymentStatus', 'Cash + PhonePe amounts must add up to ₹' + total.toFixed(2), true);
+    return false;
+  }
+  const items = cart.map(item => ({
+    product_id: item.product_id,
+    item_name: item.is_other ? item.name : null,
+    quantity: item.qty,
+    selling_price: item.price
+  }));
+
+  button.disabled = true;
+  setMessage('paymentStatus', 'Saving bill...', false);
+
+  try {
+    const { data, error } = await db.rpc('create_sale', {
+      p_subtotal: subtotal,
+      p_discount: discount,
+      p_total: total,
+      p_payment_method: paymentMethod,
+      p_items: items,
+      p_customer_id: paymentMethod === 'Customer Credit' ? customerId : null,
+      p_cash_amount: cashAmount,
+      p_upi_amount: upiAmount
+    });
+
+    if (error) throw error;
+
+    setMessage('paymentStatus', 'Bill saved successfully. Sale ID: ' + data, false);
+    if (!options.keepCartForPrint) {
+      cart = [];
+      render();
+      el('payment').value = 'Cash';
+      el('cashPaymentAmount').value = '';
+      el('upiPaymentAmount').value = '';
+      updateSplitPaymentFields();
+    }
+    await loadProducts();
+    // Keep an already-open Sales History panel in sync immediately after a save.
+    if (document.getElementById('salesHistoryBox')) await showSalesHistory();
+    return true;
+  } catch (error) {
+    setMessage('paymentStatus', 'Bill save failed: ' + error.message, true);
+    return false;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function newBill() {
+  if (cart.length && !confirm('Start a new bill? Current unsaved items will be cleared.')) {
+    return;
+  }
+  cart = [];
+  render();
+  el('payment').value = 'Cash';
+  el('cashPaymentAmount').value = '';
+  el('upiPaymentAmount').value = '';
+  updateSplitPaymentFields();
+  setMessage('paymentStatus', '', false);
+  setMessage('message', '', false);
+}
+
+async function initRsMartApp() {
+  await loadCategories();
+  setProfitDateDefaults();
+  await loadProducts();
+  loadOnlineOrdersFromBilling();
+  loadStockAdjustmentHistory();
+  loadSalesReturnHistory();
+  loadCustomers();
+  loadReturnableItems();
+  loadPurchaseHistory();
+  loadExpenseHistory();
+  startCrossDeviceSync();
+}
+
+// Barcode scanners behave like keyboards. Give scanning its own focused field.
+let barcodeScanTimer = null;
+function processBillingBarcode(input) {
+  const scanned = input.value.trim();
+  if (!scanned) return false;
+  const match = allProducts.find(p =>
+    p.barcode && String(p.barcode).trim() === scanned
+  );
+  if (!match) {
+    setMessage('message', 'Barcode not found: ' + scanned + '. Check Product Management barcode.', true);
+    return false;
+  }
+  // Use the matched product's saved selling price and add it to the bill.
+  el('product').value = match.name;
+  el('price').value = Number(match.selling_price).toFixed(2);
+  addItem();
+  const added = el('message').textContent === 'Product added to bill.';
+  if (added) {
+    input.value = '';
+    setMessage('message', 'Scanned: ' + match.name + ' added to bill.', false);
+    // Keep the scanner field active for the next product.
+    input.focus({ preventScroll: true });
+  }
+  return added;
+}
+el('billingBarcode').addEventListener('keydown', function(event) {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
+    processBillingBarcode(this);
+  }
+});
+el('billingBarcode').addEventListener('input', function() {
+  if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
+  const input = this;
+  // Also support scanners that do not send Enter after the barcode.
+  barcodeScanTimer = setTimeout(() => processBillingBarcode(input), 500);
+});
+// Retain barcode support when a scanner is used in the product-name box.
+function addScannedBarcodeIfMatched(input) {
+  const scanned = input.value.trim();
+  if (!scanned) return false;
+  const match = allProducts.find(p =>
+    p.barcode && String(p.barcode).trim() === scanned
+  );
+  if (!match) return false;
+  el('price').value = Number(match.selling_price).toFixed(2);
+  addItem();
+  return true;
+}
+el('product').addEventListener('keydown', function(event) {
+  if (event.key !== 'Enter') return;
+  if (addScannedBarcodeIfMatched(this)) event.preventDefault();
+});
+el('product').addEventListener('input', function() {
+  if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
+  const input = this;
+  barcodeScanTimer = setTimeout(() => addScannedBarcodeIfMatched(input), 500);
+});
+</script><script>
+let salesHistoryOffset = 0;
+let salesHistoryAllBills = [];
+let salesHistoryAllItems = [];
+let salesHistoryProductNames = {};
+let salesHistoryLoading = false;
+let salesHistoryHasMore = true;
+
+async function showSalesHistory() {
+  let box = document.getElementById('salesHistoryBox');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'salesHistoryBox';
+    box.style.cssText = 'background:white;padding:15px;margin:15px;border-radius:10px';
+    document.body.appendChild(box);
+  }
+  salesHistoryOffset = 0;
+  salesHistoryAllBills = [];
+  salesHistoryAllItems = [];
+  salesHistoryProductNames = {};
+  salesHistoryLoading = false;
+  salesHistoryHasMore = true;
+  box.innerHTML =
+    '<h2>RS MART - Sales History</h2>' +
+    '<p class="small">Search loaded bills. Select Load Older Bills to view earlier records.</p>' +
+    '<button type="button" id="exportSalesHistoryCsv" style="margin:8px 0">Download Sales History (CSV)</button>' +
+    '<input id="salesHistorySearch" type="search" placeholder="Search bill number / payment / date / amount" style="width:100%;padding:10px;margin:8px 0">' +
+    '<p id="salesHistoryCount" class="small" aria-live="polite">Loading bills...</p>' +
+    '<p id="salesHistoryLoadError" class="error" aria-live="polite"></p>' +
+    '<div id="salesHistoryCards"></div>' +
+    '<button type="button" id="loadOlderSalesBills" style="margin:10px 0;background:#1769aa">Load Older Bills</button>';
+
+  document.getElementById('exportSalesHistoryCsv').addEventListener('click', () => {
+    const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const header = ['Bill Number','Date','Payment Method','Cash Amount','PhonePe / UPI Amount','Subtotal','Discount','Net Total','Items'];
+    const dataRows = salesHistoryAllBills.map(bill => {
+      const billItems = salesHistoryAllItems.filter(item => item.sale_id === bill.id);
+      const itemSummary = billItems.map(item =>
+        (item.item_name || salesHistoryProductNames[item.product_id] || 'Product') + ' x ' + Number(item.quantity || 0)
+      ).join('; ');
+      return [
+        bill.bill_number || ('Bill #' + bill.id),
+        formatIndiaDateTime(bill.created_at),
+        bill.payment_method || '',
+        Number(bill.cash_amount || 0).toFixed(2),
+        Number(bill.upi_amount || 0).toFixed(2),
+        Number(bill.subtotal || bill.total || 0).toFixed(2),
+        Number(bill.discount || 0).toFixed(2),
+        Number(bill.total || 0).toFixed(2),
+        itemSummary
+      ];
+    });
+    const csv = [header, ...dataRows].map(row => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob(['\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'RS-Mart-Sales-History.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  });
+
+  document.getElementById('salesHistorySearch').addEventListener('input', updateSalesHistoryFilter);
+  document.getElementById('loadOlderSalesBills').addEventListener('click', loadMoreSalesHistory);
+  await loadMoreSalesHistory();
+}
+
+function updateSalesHistoryFilter() {
+  const box = document.getElementById('salesHistoryBox');
+  if (!box) return;
+  const search = document.getElementById('salesHistorySearch');
+  const query = search ? search.value.trim().toLowerCase() : '';
+  const cards = Array.from(box.querySelectorAll('.sales-history-card'));
+  let shown = 0;
+  cards.forEach(card => {
+    const matches = !query || card.textContent.toLowerCase().includes(query);
+    card.hidden = !matches;
+    if (matches) shown++;
+  });
+  const count = document.getElementById('salesHistoryCount');
+  if (count) count.textContent = shown + ' of ' + cards.length + ' loaded bills shown.';
+}
+
+async function loadMoreSalesHistory() {
+  if (salesHistoryLoading || !salesHistoryHasMore) return;
+  const box = document.getElementById('salesHistoryBox');
+  const cardsBox = document.getElementById('salesHistoryCards');
+  const button = document.getElementById('loadOlderSalesBills');
+  const status = document.getElementById('salesHistoryLoadError');
+  if (!box || !cardsBox || !button) return;
+
+  salesHistoryLoading = true;
+  button.disabled = true;
+  button.textContent = 'Loading...';
+  if (status) status.textContent = '';
+  try {
+    const pageSize = 100;
+    const { data: bills, error } = await db.from('sales').select('*')
+      .order('created_at', { ascending: false })
+      .range(salesHistoryOffset, salesHistoryOffset + pageSize - 1);
+    if (error) throw error;
+    const pageBills = bills || [];
+    if (!pageBills.length) {
+      salesHistoryHasMore = false;
+      button.hidden = true;
+      if (!salesHistoryAllBills.length) {
+        cardsBox.innerHTML = '<p>No bills found.</p>';
+        const count = document.getElementById('salesHistoryCount');
+        if (count) count.textContent = '0 bills found.';
+      }
+      return;
+    }
+
+    const ids = pageBills.map(bill => bill.id);
+    const { data: items, error: itemError } = await db.from('sale_items')
+      .select('id,sale_id,product_id,item_name,quantity,selling_price,total').in('sale_id', ids);
+    if (itemError) throw itemError;
+    const pageItems = items || [];
+    const productIds = [...new Set(pageItems.map(item => item.product_id).filter(Boolean))];
+    if (productIds.length) {
+      const result = await db.from('products').select('id,name').in('id', productIds);
+      if (result.error) throw result.error;
+      (result.data || []).forEach(product => {
+        salesHistoryProductNames[product.id] = product.name;
+      });
+    }
+
+    salesHistoryAllBills.push(...pageBills);
+    salesHistoryAllItems.push(...pageItems);
+    pageBills.forEach(bill => {
+      const rows = pageItems.filter(item => item.sale_id === bill.id);
+      const card = document.createElement('section');
+      card.className = 'sales-history-card';
+      card.style.cssText = 'border:1px solid #ccc;padding:12px;margin:10px 0;border-radius:8px';
+      card.innerHTML = '<b>' + escapeHTML(bill.bill_number || ('Bill #' + bill.id)) + '</b><br>Date: ' +
+        escapeHTML(formatIndiaDateTime(bill.created_at)) + '<br>Payment: ' +
+        escapeHTML(bill.payment_method || '-') + '<br>Subtotal: ₹' + Number(bill.subtotal || bill.total || 0).toFixed(2) +
+        '<br>Discount: ₹' + Number(bill.discount || 0).toFixed(2) +
+        '<br>Net Total: ₹' + Number(bill.total || 0).toFixed(2) +
+        '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
+        '<button type="button" class="detailsBtn">View Details</button>' +
+        '<button type="button" class="reprintBtn" style="background:#16833b;color:white">Reprint Bill</button></div>' +
+        '<div class="detailsBox" style="display:none;margin-top:10px"></div>';
+      const details = card.querySelector('.detailsBox');
+      const detailsBtn = card.querySelector('.detailsBtn');
+      detailsBtn.addEventListener('click', () => {
+        const open = details.style.display === 'none';
+        details.style.display = open ? 'block' : 'none';
+        detailsBtn.textContent = open ? 'Hide Details' : 'View Details';
+        if (open && !details.dataset.loaded) {
+          details.dataset.loaded = '1';
+          details.innerHTML = rows.length ? '<table style="width:100%"><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr>' +
+            rows.map(item => '<tr><td>' + escapeHTML(item.item_name || salesHistoryProductNames[item.product_id] || 'Product') + '</td><td>' +
+            Number(item.quantity || 0) + '</td><td>₹' + Number(item.selling_price || 0).toFixed(2) +
+            '</td><td>₹' + Number(item.total || 0).toFixed(2) + '</td></tr>').join('') + '</table>' :
+            '<p class="small">No item details available.</p>';
+        }
+      });
+      card.querySelector('.reprintBtn').addEventListener('click', () =>
+        reprintHistoryBill(bill, rows, salesHistoryProductNames)
+      );
+      cardsBox.appendChild(card);
+    });
+
+    salesHistoryOffset += pageBills.length;
+    salesHistoryHasMore = pageBills.length === pageSize;
+    button.hidden = !salesHistoryHasMore;
+    button.textContent = 'Load Older Bills';
+    updateSalesHistoryFilter();
+  } catch (error) {
+    console.error('Sales History failed:', error);
+    if (status) status.textContent = 'Could not load Sales History: ' + (error && error.message ? error.message : String(error));
+    button.textContent = 'Retry Loading Bills';
+  } finally {
+    salesHistoryLoading = false;
+    if (button && !button.hidden) button.disabled = false;
+  }
+}
+
+function reprintHistoryBill(bill, items, names) {
+  let receipt = document.getElementById('historyReceiptPrint');
+  if (!receipt) { receipt = document.createElement('div'); receipt.id = 'historyReceiptPrint'; document.body.appendChild(receipt); }
+  receipt.innerHTML = '<div style="text-align:center"><h2>RS MART</h2>Thank you! Visit Again</div>' +
+    '<div>Bill: ' + escapeHTML(bill.bill_number || ('#' + bill.id)) + '</div>' +
+    '<div>Date: ' + escapeHTML(formatIndiaDateTime(bill.created_at)) + '</div>' +
+    '<div>Payment: ' + escapeHTML(bill.payment_method || '-') + '</div><hr><table style="width:100%">' +
+    '<tr><th>Item</th><th>Qty</th><th>Rate</th><th>Total</th></tr>' +
+    (items || []).map(i => '<tr><td>' + escapeHTML(names[i.product_id] || 'Product') + '</td><td>' +
+      Number(i.quantity || 0) + '</td><td>' + Number(i.selling_price || 0).toFixed(2) +
+      '</td><td>' + Number(i.total || 0).toFixed(2) + '</td></tr>').join('') +
+    '</table><hr><div style="text-align:right">Subtotal: ₹' + Number(bill.subtotal || bill.total || 0).toFixed(2) +
+    '<br>Discount: ₹' + Number(bill.discount || 0).toFixed(2) +
+    '<h3>NET TOTAL: ₹' + Number(bill.total || 0).toFixed(2) + '</h3></div>';
+  let style = document.getElementById('historyReprintStyle');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'historyReprintStyle';
+    style.textContent = '@media print{@page{size:58mm auto;margin:3mm}body.history-reprint *{visibility:hidden!important}body.history-reprint #historyReceiptPrint,body.history-reprint #historyReceiptPrint *{visibility:visible!important}body.history-reprint #historyReceiptPrint{display:block!important;position:absolute;left:0;top:0;width:52mm;font:10px Arial,sans-serif;color:#000;background:#fff}}';
+    document.head.appendChild(style);
+  }
+  // Keep the print-only layout active until the browser has finished printing.
+  // Removing the class immediately can hide the receipt before some browsers capture it.
+  const finishHistoryPrint = () => {
+    document.body.classList.remove('history-reprint');
+    window.removeEventListener('afterprint', finishHistoryPrint);
+  };
+  document.body.classList.add('history-reprint');
+  window.addEventListener('afterprint', finishHistoryPrint);
+  try {
+    window.print();
+  } catch (error) {
+    finishHistoryPrint();
+    throw error;
+  }
+}
+
+
+</script><script>
+async function showDailyReport() {
+  const box = document.getElementById('dailyReportBox') ||
+    document.body.appendChild(document.createElement('div'));
+
+  box.id = 'dailyReportBox';
+  box.style.cssText = 'background:white;padding:18px;margin:15px;border-radius:10px';
+  box.innerHTML = '<h2>RS MART - Daily Sales Report</h2><p>Loading...</p>';
+
+  // Use India business time consistently, even if the device timezone differs.
+  const indiaParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date());
+  const indiaDate = Object.fromEntries(indiaParts.map(part => [part.type, part.value]));
+  const localDay = indiaDate.year + '-' + indiaDate.month + '-' + indiaDate.day;
+  const [indiaYear, indiaMonth, indiaDay] = localDay.split('-').map(Number);
+  const start = new Date(Date.UTC(indiaYear, indiaMonth - 1, indiaDay) - (5 * 60 + 30) * 60 * 1000);
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+
+  try {
+    const {data,error} = await db.from('sales')
+    .select('id,total,payment_method,cash_amount,upi_amount,created_at')
+    .gte('created_at',start.toISOString())
+    .lt('created_at',end.toISOString());
+
+  if(error) {
+    box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(error.message) + '</p>';
+    return;
+  }
+
+  const bills = data || [];
+  const { data: returns, error: returnsError } = await db.from('sales_returns')
+    .select('sale_id,total').gte('created_at', start.toISOString()).lt('created_at', end.toISOString());
+  if (returnsError) {
+    box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(returnsError.message) + '</p>';
+    return;
+  }
+  const { data: expenseTotalData, error: expenseError } = await db.rpc('get_expenses_for_day', {
+    p_day: localDay
+  });
+  if (expenseError) {
+    box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(expenseError.message) + '</p>';
+    return;
+  }
+  const dailyExpenses = Number(expenseTotalData || 0);
+  const grossSales = bills.reduce((s,b) => s + Number(b.total || 0),0);
+  const returnTotal = (returns || []).reduce((sum, item) => sum + Number(item.total || 0), 0);
+  const total = grossSales - returnTotal;
+  const paymentMethods = ['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Customer Credit'];
+  const returnedSaleIds = [...new Set((returns || []).map(item => item.sale_id).filter(Boolean))];
+  let returnedSalesById = {};
+  if (returnedSaleIds.length) {
+    const { data: returnedSales, error: returnedSalesError } = await db.from('sales')
+      .select('id,total,payment_method,cash_amount,upi_amount').in('id', returnedSaleIds);
+    if (returnedSalesError) {
+      box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(returnedSalesError.message) + '</p>';
+      return;
+    }
+    returnedSalesById = Object.fromEntries((returnedSales || []).map(sale => [String(sale.id), sale]));
+  }
+  const returnedByMethod = Object.fromEntries(paymentMethods.map(method => [method, 0]));
+  let returnedCash = 0, returnedUpi = 0;
+  (returns || []).forEach(item => {
+    const sale = returnedSalesById[String(item.sale_id)];
+    if (!sale) return;
+    const returned = Number(item.total || 0);
+    if (sale.payment_method === 'Cash + PhonePe') {
+      const originalTotal = Number(sale.total || 0);
+      const cashPart = Number(sale.cash_amount || 0);
+      const upiPart = Number(sale.upi_amount || 0);
+      if (originalTotal > 0) {
+        returnedCash += returned * cashPart / originalTotal;
+        returnedUpi += returned * upiPart / originalTotal;
+      }
+    } else if (sale.payment_method === 'Cash') returnedCash += returned;
+    else if (sale.payment_method === 'UPI') returnedUpi += returned;
+    else if (Object.prototype.hasOwnProperty.call(returnedByMethod, sale.payment_method))
+      returnedByMethod[sale.payment_method] += returned;
+  });
+  const paymentTotals = {
+    Cash: bills.reduce((sum,b) => sum + (b.payment_method === 'Cash + PhonePe'
+      ? Number(b.cash_amount || 0) : b.payment_method === 'Cash' ? Number(b.cash_amount || b.total || 0) : 0), 0) - returnedCash,
+    UPI: bills.reduce((sum,b) => sum + (b.payment_method === 'Cash + PhonePe'
+      ? Number(b.upi_amount || 0) : b.payment_method === 'UPI' ? Number(b.upi_amount || b.total || 0) : 0), 0) - returnedUpi,
+    'Credit Card': bills.filter(b => b.payment_method === 'Credit Card').reduce((sum,b) => sum + Number(b.total || 0),0) - returnedByMethod['Credit Card'],
+    'Debit Card': bills.filter(b => b.payment_method === 'Debit Card').reduce((sum,b) => sum + Number(b.total || 0),0) - returnedByMethod['Debit Card'],
+    'Customer Credit': bills.filter(b => b.payment_method === 'Customer Credit').reduce((sum,b) => sum + Number(b.total || 0),0) - returnedByMethod['Customer Credit']
+  };
+
+  box.innerHTML = `
+    <h2>RS MART - Daily Sales Report</h2>
+    <p>Date: ${indiaDay}/${indiaMonth}/${indiaYear}</p>
+    <p>Total Bills: ${bills.length}</p>
+    <p>Gross Sales: ₹${grossSales.toFixed(2)}</p>
+    <p>Sales Returns: ₹${returnTotal.toFixed(2)}</p>
+    <p><strong>Net Sales (after returns): ₹${total.toFixed(2)}</strong></p>
+    <p>Today's Expenses: ₹${dailyExpenses.toFixed(2)}</p>
+    <p><strong>Net Sales minus Expenses: ₹${(total - dailyExpenses).toFixed(2)}</strong></p>
+    <p class="small">This is sales less recorded expenses, not accounting net profit.</p>
+    <button type="button" id="downloadDailyReportCsv" style="margin:8px 0;padding:10px">Download Daily Report (CSV)</button>
+    <button type="button" id="printDailyReport" style="margin:8px 0;padding:10px;background:#555">Print Daily Report</button>
+    <hr>
+    <h3>Payment-wise Net Sales</h3>
+    <p class="small">Today's returns are deducted from the original bill's payment method. A payment method can show a negative amount when today's returns exceed today's sales for that method.</p>
+    ${paymentMethods.map(method =>
+      '<p>' + escapeHTML(method === 'UPI' ? 'PhonePe / UPI' : method) + ' Net Sales: ₹' +
+      paymentTotals[method].toFixed(2) + '</p>'
+    ).join('')}`;
+  document.getElementById('printDailyReport').onclick = () => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      alert('Print window blocked. Allow pop-ups for RS MART and try again.');
+      return;
+    }
+    const content = box.cloneNode(true);
+    content.querySelectorAll('button').forEach(button => button.remove());
+    printWindow.document.open();
+    printWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>RS MART Daily Sales Report</title><style>body{font:14px Arial,sans-serif;color:#222;padding:20px}h2{color:#d97706}hr{border:0;border-top:1px solid #ccc;margin:16px 0}.small{color:#666}p{margin:8px 0}@media print{body{padding:0}}</style></head><body></body></html>');
+    printWindow.document.body.appendChild(content);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => printWindow.print(), 300);
+  };
+  document.getElementById('downloadDailyReportCsv').onclick = () => {
+    const csvCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const csvRows = [
+      ['RS MART - Daily Sales Report'],
+      ['Date', localDay],
+      ['Total Bills', bills.length],
+      ['Gross Sales', grossSales.toFixed(2)],
+      ['Sales Returns', returnTotal.toFixed(2)],
+      ['Net Sales After Returns', total.toFixed(2)],
+      ["Today's Expenses", dailyExpenses.toFixed(2)],
+      ['Net Sales Minus Expenses', (total - dailyExpenses).toFixed(2)],
+      [],
+      ['Payment Method', 'Net Sales'],
+      ...paymentMethods.map(method => [method === 'UPI' ? 'PhonePe / UPI' : method, paymentTotals[method].toFixed(2)])
+    ];
+    const csv = '\uFEFF' + csvRows.map(row => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'RS-Mart-Daily-Sales-' + localDay + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+  } catch (error) {
+    box.innerHTML = '<h2>Daily Sales Report</h2><p>' + escapeHTML(error.message || 'Unable to load report.') + '</p>';
+  }
+}
+
+updateSplitPaymentFields();
+const isPasswordRecovery = window.location.hash.includes('type=recovery');
+if (isPasswordRecovery) {
+  // Old password-reset email links should not hide the new OTP login screen.
+  history.replaceState(null, '', window.location.pathname + window.location.search);
+  document.getElementById('passwordResetScreen').style.display = 'none';
+  document.getElementById('loginScreen').style.display = 'block';
+}
+db.auth.getSession().then(({data,error}) => {
+  if (error) { showLogin('Session check failed: ' + error.message); return; }
+  if (isPasswordRecovery) { showLogin('Please use Send Gmail OTP to sign in.'); }
+  else if (data.session) startAuthenticatedApp(data.session.user);
+  else showLogin('');
+}).catch(error => showLogin('Could not check login: ' + error.message));
+
+db.auth.onAuthStateChange((event, session) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    showLogin('This old reset link is not used. Please sign in with Gmail OTP.');
+  } else if (event === 'SIGNED_OUT') {
+    appStarted = false;
+    showLogin('You have been signed out.');
+  } else if (session && ['INITIAL_SESSION', 'SIGNED_IN', 'TOKEN_REFRESHED', 'USER_UPDATED'].includes(event)) {
+    // Supabase emits INITIAL_SESSION on page load when a valid session is
+    // already stored. Restore the authenticated app after refresh/reopen.
+    if (!window.location.hash.includes('type=recovery')) startAuthenticatedApp(session.user);
+  }
+});
+
+</script>
+
+</body>
+</html>
