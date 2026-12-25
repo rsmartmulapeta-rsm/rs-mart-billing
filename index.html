@@ -444,10 +444,14 @@ async function sendRsMartOtp(event) {
   message.className = 'status';
   message.textContent = 'Sending OTP to your Gmail...';
   try {
-    const { error } = await db.auth.signInWithOtp({
+    const otpRequest = db.auth.signInWithOtp({
       email,
       options: { shouldCreateUser: false }
     });
+    const timeout = new Promise((_, reject) =>
+      window.setTimeout(() => reject(new Error('OTP request timed out after 20 seconds. Check internet connection and try again.')), 20000)
+    );
+    const { error } = await Promise.race([otpRequest, timeout]);
     if (error) throw error;
     document.getElementById('otpVerifyForm').style.display = 'block';
     document.getElementById('openGmailButton').style.display = 'block';
@@ -477,6 +481,8 @@ async function sendRsMartOtp(event) {
     }
   }
 }
+
+window.sendRsMartOtp = sendRsMartOtp;
 
 async function verifyRsMartOtp(event) {
   event.preventDefault();
