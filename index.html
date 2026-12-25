@@ -1734,7 +1734,7 @@ function printProfitLossReport() {
   const content = report.cloneNode(true);
   content.querySelectorAll('button').forEach(button => button.remove());
   printWindow.document.open();
-  printWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>RS MART Profit & Loss</title><style>body{font:14px Arial,sans-serif;color:#222;padding:20px}h2{color:#d97706}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:8px;border:1px solid #ccc;text-align:left}.error{color:#b91c1c}.status{color:#16833b}@media print{body{padding:0}}</style></head><body><h2>RS MART - Profit & Loss Report</h2><script src="./bluetooth-bridge.js"></script>
+  printWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>RS MART Profit & Loss</title><style>body{font:14px Arial,sans-serif;color:#222;padding:20px}h2{color:#d97706}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:8px;border:1px solid #ccc;text-align:left}.error{color:#b91c1c}.status{color:#16833b}@media print{body{padding:0}}</style></head><body><h2>RS MART - Profit & Loss Report</h2>
 </body></html>');
   printWindow.document.body.appendChild(content);
   printWindow.document.close();
@@ -2604,5 +2604,6 @@ db.auth.onAuthStateChange((event, session) => {
   })();
 })();
 </script>
+<script src="./bluetooth-bridge.js"></script>
 </body>
 </html>
