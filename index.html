@@ -787,7 +787,7 @@ async function printBarcodeLabels() {
   let binary = '';
   for (let i = 0; i < commands.length; i++) binary += String.fromCharCode(commands.charCodeAt(i) & 0xff);
   const data = btoa(binary);
-  const plugin = window.Capacitor?.Plugins?.BluetoothPrinter;
+  const plugin = window.RSMartBluetoothPrinter;
   if (plugin) {
     try {
       setMessage('labelMessage', 'Sending labels to connected Bluetooth printer...', false);
@@ -1603,7 +1603,7 @@ async function printBill() {
       if (printButton) printButton.disabled = false;
       if (document.getElementById('salesHistoryBox')) showSalesHistory();
     };
-    const nativePrinter = window.Capacitor?.Plugins?.BluetoothPrinter;
+    const nativePrinter = window.RSMartBluetoothPrinter;
     if (nativePrinter) {
       const section = el('billDetailsSection').cloneNode(true);
       section.querySelectorAll('.no-print,button').forEach(node => node.remove());
@@ -1734,7 +1734,8 @@ function printProfitLossReport() {
   const content = report.cloneNode(true);
   content.querySelectorAll('button').forEach(button => button.remove());
   printWindow.document.open();
-  printWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>RS MART Profit & Loss</title><style>body{font:14px Arial,sans-serif;color:#222;padding:20px}h2{color:#d97706}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:8px;border:1px solid #ccc;text-align:left}.error{color:#b91c1c}.status{color:#16833b}@media print{body{padding:0}}</style></head><body><h2>RS MART - Profit & Loss Report</h2></body></html>');
+  printWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>RS MART Profit & Loss</title><style>body{font:14px Arial,sans-serif;color:#222;padding:20px}h2{color:#d97706}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:8px;border:1px solid #ccc;text-align:left}.error{color:#b91c1c}.status{color:#16833b}@media print{body{padding:0}}</style></head><body><h2>RS MART - Profit & Loss Report</h2><script src="./bluetooth-bridge.js"></script>
+</body></html>');
   printWindow.document.body.appendChild(content);
   printWindow.document.close();
   printWindow.focus();
@@ -2563,7 +2564,7 @@ db.auth.onAuthStateChange((event, session) => {
   const connectButton=document.getElementById('connectBluetoothPrinterButton');
   const disconnectButton=document.getElementById('disconnectBluetoothPrinterButton');
   if(!status||!select||!findButton||!connectButton||!disconnectButton)return;
-  const nativePrinter=()=>window.Capacitor?.Plugins?.BluetoothPrinter;
+  const nativePrinter=()=>window.RSMartBluetoothPrinter;
   findButton.addEventListener('click',async()=>{
     const plugin=nativePrinter();
     if(!plugin){status.textContent='Direct Bluetooth connection is available in the installed RS MART Android app.';return;}
