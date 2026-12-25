@@ -39,9 +39,11 @@ jobs:
           cp index.html shop.html icon.svg manifest.webmanifest sw.js www/
       - name: Install Capacitor
         run: |
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 esbuild
           rm -rf android
           npx cap add android
+      - name: Build Bluetooth JavaScript bridge
+        run: npx esbuild native/bluetooth-bridge.js --bundle --format=iife --outfile=www/bluetooth-bridge.js
       - name: Install Bluetooth printer plugin
         run: |
           mkdir -p android/app/src/main/java/com/rsmart/billing
