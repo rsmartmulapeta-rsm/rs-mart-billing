@@ -448,15 +448,30 @@ async function sendRsMartOtp(event) {
   message.className = 'status';
   message.textContent = 'Sending OTP to your Gmail...';
   try {
-    const otpRequest = otpClient.auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: false }
-    });
-    const timeout = new Promise((_, reject) =>
-      window.setTimeout(() => reject(new Error('OTP request timed out after 20 seconds. Check internet connection and try again.')), 20000)
-    );
-    const { error } = await Promise.race([otpRequest, timeout]);
-    if (error) throw error;
+    // Call Supabase Auth REST directly so a stuck SDK auth/session lock cannot block OTP.
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 20000);
+    let otpResponse;
+    try {
+      otpResponse = await fetch(SUPABASE_URL + '/auth/v1/otp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_KEY
+        },
+        body: JSON.stringify({ email, create_user: false }),
+        signal: controller.signal
+      });
+    } catch (networkError) {
+      if (networkError.name === 'AbortError') throw new Error('Supabase OTP request timed out. Check internet connection.');
+      throw new Error('Cannot reach Supabase Auth: ' + networkError.message);
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+    const otpResult = await otpResponse.json().catch(() => ({}));
+    if (!otpResponse.ok) {
+      throw new Error(otpResult.msg || otpResult.message || otpResult.error_description || otpResult.error || ('Supabase Auth HTTP ' + otpResponse.status));
+    }
     document.getElementById('otpVerifyForm').style.display = 'block';
     document.getElementById('openGmailButton').style.display = 'block';
     message.className = 'status';
