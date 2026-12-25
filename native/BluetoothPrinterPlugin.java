@@ -110,9 +110,23 @@ public class BluetoothPrinterPlugin extends Plugin {
                 if (adapter == null || !adapter.isEnabled()) throw new Exception("Turn on Bluetooth first.");
                 BluetoothDevice device = adapter.getRemoteDevice(address);
                 if (socket != null) { try { socket.close(); } catch (Exception ignored) {} socket = null; }
-                BluetoothSocket next = device.createRfcommSocketToServiceRecord(SPP_UUID);
                 adapter.cancelDiscovery();
-                next.connect();
+                BluetoothSocket next = device.createRfcommSocketToServiceRecord(SPP_UUID);
+                try {
+                    next.connect();
+                } catch (Exception secureError) {
+                    try { next.close(); } catch (Exception ignored) {}
+                    // Some classic SPP label printers accept only an insecure RFCOMM socket.
+                    next = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
+                    try {
+                        next.connect();
+                    } catch (Exception insecureError) {
+                        try { next.close(); } catch (Exception ignored) {}
+                        throw new Exception("SPP connection failed (secure: " +
+                            secureError.getMessage() + "; fallback: " +
+                            insecureError.getMessage() + ")", insecureError);
+                    }
+                }
                 socket = next;
                 JSObject result = new JSObject();
                 result.put("name", device.getName() == null ? "Bluetooth printer" : device.getName());
