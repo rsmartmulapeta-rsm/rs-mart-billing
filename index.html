@@ -302,8 +302,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   <section class="card no-print" id="productBillingSection">
     <h2>Product Billing</h2>
     <input id="billingBarcode" type="text" inputmode="numeric" autocomplete="off" placeholder="Scan barcode here">
-    <input id="product" list="productOptions" placeholder="Or type/select product name">
-    <datalist id="productOptions"></datalist>
+    <select id="product"><option value="">Loading products...</option></select>
     <p class="small">Company barcode ni first box lo scan cheyyandi. Software automatic ga product ni identify chesi saved RS MART Selling Price tho bill lo add chestundi. Company barcode lenappudu matrame RS MART label barcode use cheyyandi.</p>
     <input id="price" type="number" min="0.01" step="0.01" placeholder="Selling Price">
     <input id="qty" type="number" min="0.01" step="0.01" value="1" placeholder="Quantity">
@@ -1580,15 +1579,15 @@ async function loadProducts() {
   try {
     const { data, error } = await db.from('products')
       .select('id,barcode,name,category_id,purchase_price,mrp,selling_price,stock')
-      .or('is_active.eq.true,is_active.is.null')
       .order('name');
 
     if (error) throw error;
 
     allProducts = data || [];
-    el('productOptions').innerHTML = allProducts.map(p =>
-      '<option value="' + escapeHTML(p.name) + '"></option>'
-    ).join('');
+    el('product').innerHTML = '<option value="">Select product (' + allProducts.length + ' available)</option>' +
+      allProducts.map(p => '<option value="' + escapeHTML(p.name) + '">' +
+        escapeHTML(p.name) + ' — Stock: ' + Number(p.stock || 0) +
+        ' — ₹' + Number(p.selling_price || 0).toFixed(2) + '</option>').join('');
     el('labelProduct').innerHTML = '<option value="">Select product</option>' +
       allProducts.map(p => '<option value="' + p.id + '">' + escapeHTML(p.name) + '</option>').join('');
     el('adjustProduct').innerHTML = '<option value="">Select product</option>' +
