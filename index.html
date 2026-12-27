@@ -36,6 +36,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 @media print{
   /* Dedicated 50 x 30 mm label page; kept separate from the 58 mm receipt page. */
   @page rs-mart-label{size:50mm 30mm!important;margin:0!important}
+  body.labels-printing{page:rs-mart-label!important;margin:0!important;padding:0!important}
   body.labels-printing *{visibility:hidden!important}
   body.labels-printing #labelPrintArea,
   body.labels-printing #labelPrintArea *{visibility:visible!important}
