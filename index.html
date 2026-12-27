@@ -2635,16 +2635,22 @@ db.auth.onAuthStateChange((event, session) => {
   // in the large billing script cannot leave the form doing a normal page reload.
   const verifyForm = document.getElementById('otpVerifyForm');
   if (verifyForm) {
+    // Capture the submit before any other listener or the browser's form navigation.
     verifyForm.addEventListener('submit', function (event) {
       event.preventDefault();
       event.stopPropagation();
-      if (typeof window.verifyRsMartOtp === 'function') {
-        window.verifyRsMartOtp(event);
+      event.stopImmediatePropagation();
+      const verify = window.verifyRsMartOtp;
+      if (typeof verify === 'function') {
+        Promise.resolve(verify(event)).catch(function (error) {
+          message.className = 'error';
+          message.textContent = 'OTP verification could not start: ' + (error && error.message ? error.message : String(error));
+        });
       } else {
         message.className = 'error';
-        message.textContent = 'Login script did not initialize. Please reload RS MART and try again.';
+        message.textContent = 'OTP login code did not load. Refresh the page once; do not resend OTP yet.';
       }
-    });
+    }, true);
   }
   button.addEventListener('click', async function () {
     const email = emailInput.value.trim().toLowerCase();
