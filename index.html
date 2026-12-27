@@ -2445,10 +2445,7 @@ document.addEventListener('keydown', function(event) {
   const section = el('productBillingSection');
   if (!document.body.classList.contains('authenticated') || !section || !section.getClientRects().length) return;
   const target = event.target;
-  // The dedicated scan field already handles its own input/Enter events.
-  // Do not also collect the same keystrokes in the backup buffer.
-  if (target && target.id === 'billingBarcode') return;
-  if (target && target !== document.body && target !== document.documentElement) return;
+  if (target && target !== document.body && target !== document.documentElement && target.id !== 'billingBarcode') return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === 'Enter') {
     if (globalBarcodeBuffer.length >= 6) {
