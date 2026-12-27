@@ -2355,63 +2355,71 @@ async function initRsMartApp() {
 // Barcode scanners behave like keyboards. Give scanning its own focused field.
 let barcodeScanTimer = null;
 let lastProcessedBillingBarcode = '';
+let lastProcessedBillingBarcodeAt = 0;
+let billingBarcodeProcessing = false;
 function normalizeScannedBarcode(value) {
   const raw = String(value || '').trim().toUpperCase();
   const compact = raw.replace(/[^A-Z0-9]/g, '');
-  // Some scanners add separators/control characters around EAN/UPC values.
-  const digits = raw.replace(/\D/g, '');
-  return /^\d+$/.test(compact) ? digits : compact;
+  const digits = raw.replace(/\\D/g, '');
+  return /^\\d+$/.test(compact) ? digits : compact;
 }
 async function processBillingBarcode(input) {
   const scannedRaw = input.value;
   const scanned = normalizeScannedBarcode(scannedRaw);
   if (!scanned) return false;
-  // Ensure the complete product catalogue is loaded before matching a scan.
-  if (!allProducts.length) {
-    await loadProducts();
+  // Prevent the Enter key and the input debounce from adding the same scan twice.
+  if (billingBarcodeProcessing) return false;
+  const now = Date.now();
+  if (scanned === lastProcessedBillingBarcode && now - lastProcessedBillingBarcodeAt < 1200) {
+    input.value = '';
+    focusBillingBarcode();
+    return true;
   }
-  const match = allProducts.find(p =>
-    p.barcode && normalizeScannedBarcode(p.barcode) === scanned
-  );
-  if (!match) {
-    setMessage('message', 'Barcode not found in loaded products: ' + scannedRaw + '. Refresh Products and verify Product Management barcode.', true);
+  billingBarcodeProcessing = true;
+  try {
+    if (!allProducts.length) await loadProducts();
+    const match = allProducts.find(p =>
+      p.barcode && normalizeScannedBarcode(p.barcode) === scanned
+    );
+    if (!match) {
+      setMessage('message', 'Barcode not found: ' + scannedRaw + '. Please refresh Products and check the saved barcode.', true);
+      input.select();
+      return false;
+    }
+    const price = Number(match.selling_price);
+    const qty = 1;
+    if (!Number.isFinite(price) || price <= 0 || !hasAtMostTwoDecimals(price)) {
+      setMessage('message', 'Product selling price is invalid. Please check Product Management.', true);
+      return false;
+    }
+    const existing = cart.find(item => String(item.product_id) === String(match.id));
+    const alreadyInCart = existing ? existing.qty : 0;
+    if (alreadyInCart + qty > Number(match.stock || 0)) {
+      setMessage('message', 'Insufficient stock for ' + match.name + '. Available stock: ' + Number(match.stock || 0), true);
+      return false;
+    }
+    if (existing && existing.price !== price) {
+      setMessage('message', 'This product is already in the bill at another price. Remove it first.', true);
+      return false;
+    }
+    if (existing) existing.qty += qty;
+    else cart.push({ product_id: match.id, name: match.name, mrp: Number(match.mrp || 0), price, qty });
+    render();
+    el('product').value = match.name;
+    el('price').value = price.toFixed(2);
+    el('qty').value = '1';
+    input.value = '';
+    lastProcessedBillingBarcode = scanned;
+    lastProcessedBillingBarcodeAt = Date.now();
+    setMessage('message', 'Scanned: ' + match.name + ' added to bill.', false);
+    focusBillingBarcode();
+    return true;
+  } catch (error) {
+    setMessage('message', 'Barcode scan failed: ' + error.message, true);
     return false;
+  } finally {
+    billingBarcodeProcessing = false;
   }
-  const price = Number(match.selling_price);
-  // A barcode scan represents one unit; ignore any stale/manual quantity field value.
-  const qty = 1;
-  if (!Number.isFinite(price) || price <= 0 || !hasAtMostTwoDecimals(price)) {
-    setMessage('message', 'Product price or quantity is invalid. Please check Product Management.', true);
-    return false;
-  }
-  const existing = cart.find(item => String(item.product_id) === String(match.id));
-  const alreadyInCart = existing ? existing.qty : 0;
-  if (alreadyInCart + qty > Number(match.stock || 0)) {
-    setMessage('message', 'Insufficient stock for ' + match.name + '. Available stock: ' + Number(match.stock || 0), true);
-    return false;
-  }
-  if (existing && existing.price !== price) {
-    setMessage('message', 'This product is already in the bill at another price. Remove it first.', true);
-    return false;
-  }
-  if (existing) existing.qty += qty;
-  else cart.push({
-    product_id: match.id,
-    name: match.name,
-    mrp: Number(match.mrp || 0),
-    price,
-    qty
-  });
-  // Keep the matched details visible as well as adding the item to the bill.
-  render();
-  el('product').value = match.name;
-  el('price').value = price.toFixed(2);
-  el('qty').value = '1';
-  input.value = '';
-  lastProcessedBillingBarcode = scanned;
-  setMessage('message', 'Scanned: ' + match.name + ' added to bill.', false);
-  focusBillingBarcode();
-  return true;
 }
 function focusBillingBarcode() {
   const field = el('billingBarcode');
@@ -2422,13 +2430,12 @@ el('billingBarcode').addEventListener('keydown', function(event) {
   if (event.key === 'Enter' || event.key === 'Tab') {
     event.preventDefault();
     if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
-    processBillingBarcode(this);
+    void processBillingBarcode(this);
   }
 });
 el('billingBarcode').addEventListener('input', function() {
   if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
   const input = this;
-  // Allow the scanner to finish sending every digit before matching.
   barcodeScanTimer = setTimeout(() => {
     if (input.value.trim()) void processBillingBarcode(input);
   }, 350);
@@ -2437,7 +2444,8 @@ el('productBillingSection').addEventListener('click', function(event) {
   if (event.target.closest('button, select, input')) return;
   focusBillingBarcode();
 });
-// Backup keyboard-wedge capture: scanners may send keys while the scan box has lost focus.
+// Backup keyboard-wedge capture only when the scan box is not focused.
+// This avoids processing one physical scan once in the input handler and again globally.
 let globalBarcodeBuffer = '';
 let globalBarcodeTimer = null;
 let globalBarcodeLastKeyAt = 0;
@@ -2445,7 +2453,7 @@ document.addEventListener('keydown', function(event) {
   const section = el('productBillingSection');
   if (!document.body.classList.contains('authenticated') || !section || !section.getClientRects().length) return;
   const target = event.target;
-  if (target && target !== document.body && target !== document.documentElement && target.id !== 'billingBarcode') return;
+  if (target && target !== document.body && target !== document.documentElement) return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === 'Enter') {
     if (globalBarcodeBuffer.length >= 6) {
@@ -2454,7 +2462,7 @@ document.addEventListener('keydown', function(event) {
       field.value = globalBarcodeBuffer;
       globalBarcodeBuffer = '';
       if (globalBarcodeTimer) clearTimeout(globalBarcodeTimer);
-      processBillingBarcode(field);
+      void processBillingBarcode(field);
     }
     return;
   }
@@ -2468,7 +2476,7 @@ document.addEventListener('keydown', function(event) {
     if (globalBarcodeBuffer.length >= 6) {
       const field = el('billingBarcode');
       field.value = globalBarcodeBuffer;
-      processBillingBarcode(field);
+      void processBillingBarcode(field);
     }
     globalBarcodeBuffer = '';
   }, 1000);
