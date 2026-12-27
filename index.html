@@ -564,6 +564,9 @@ async function verifyRsMartOtp(event) {
   }
 }
 
+// Expose the verifier for the isolated login-form submit guard.
+window.verifyRsMartOtp = verifyRsMartOtp;
+
 async function requestRsMartPasswordReset() {
   const button = document.getElementById('forgotPasswordButton');
   const message = document.getElementById('loginMessage');
