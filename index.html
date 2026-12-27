@@ -2359,8 +2359,8 @@ function normalizeScannedBarcode(value) {
   const raw = String(value || '').trim().toUpperCase();
   const compact = raw.replace(/[^A-Z0-9]/g, '');
   // Some scanners add separators/control characters around EAN/UPC values.
-  const digits = raw.replace(/\\D/g, '');
-  return /^\\d+$/.test(compact) ? digits : compact;
+  const digits = raw.replace(/\D/g, '');
+  return /^\d+$/.test(compact) ? digits : compact;
 }
 function processBillingBarcode(input) {
   const scannedRaw = input.value;
@@ -2431,6 +2431,42 @@ el('billingBarcode').addEventListener('input', function() {
 el('productBillingSection').addEventListener('click', function(event) {
   if (event.target.closest('button, select, input')) return;
   focusBillingBarcode();
+});
+// Backup keyboard-wedge capture: scanners may send keys while the scan box has lost focus.
+let globalBarcodeBuffer = '';
+let globalBarcodeTimer = null;
+let globalBarcodeLastKeyAt = 0;
+document.addEventListener('keydown', function(event) {
+  const section = el('productBillingSection');
+  if (!document.body.classList.contains('authenticated') || !section || !section.getClientRects().length) return;
+  const target = event.target;
+  if (target && target !== document.body && target !== document.documentElement && target.id !== 'billingBarcode') return;
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.key === 'Enter') {
+    if (globalBarcodeBuffer.length >= 6) {
+      event.preventDefault();
+      const field = el('billingBarcode');
+      field.value = globalBarcodeBuffer;
+      globalBarcodeBuffer = '';
+      if (globalBarcodeTimer) clearTimeout(globalBarcodeTimer);
+      processBillingBarcode(field);
+    }
+    return;
+  }
+  if (!/^[A-Za-z0-9]$/.test(event.key)) return;
+  const now = Date.now();
+  if (now - globalBarcodeLastKeyAt > 120) globalBarcodeBuffer = '';
+  globalBarcodeLastKeyAt = now;
+  globalBarcodeBuffer += event.key;
+  if (globalBarcodeTimer) clearTimeout(globalBarcodeTimer);
+  globalBarcodeTimer = setTimeout(() => {
+    if (globalBarcodeBuffer.length >= 6) {
+      const field = el('billingBarcode');
+      field.value = globalBarcodeBuffer;
+      processBillingBarcode(field);
+    }
+    globalBarcodeBuffer = '';
+  }, 450);
 });
 // Retain barcode support when a scanner is used in the product-name box.
 function addScannedBarcodeIfMatched(input) {
