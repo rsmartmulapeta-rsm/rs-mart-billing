@@ -2558,7 +2558,9 @@ if (isPasswordRecovery) {
   document.getElementById('loginScreen').style.display = 'block';
 }
 db.auth.getSession().then(({data,error}) => {
-  if (error) { showLogin('Session check failed: ' + error.message); return; }
+  // An initial session lookup can finish after OTP verification. Never hide a
+  // successfully opened app because that earlier lookup returned an error.
+  if (error) { if (!document.body.classList.contains('authenticated')) showLogin('Session check failed: ' + error.message); return; }
   if (isPasswordRecovery) { showLogin('Please use Send Gmail OTP to sign in.'); }
   else if (data.session) startAuthenticatedApp(data.session.user);
   // Do not let a slow initial session check hide the app after OTP verification succeeds.
