@@ -835,54 +835,21 @@ async function printBarcodeLabels() {
     setMessage('labelMessage', 'Prepare labels first.', true);
     return;
   }
-  const productId = Number(el('labelProduct').value);
-  const quantity = Number(el('labelQuantity').value);
-  const product = allProducts.find(p => Number(p.id) === productId);
-  if (!product || !product.barcode || !Number.isInteger(quantity) || quantity < 1 || quantity > 200) {
-    setMessage('labelMessage', 'Prepare this product label again.', true);
-    return;
+  // Use the normal browser print dialog. Printer connection is optional;
+  // the user can choose an available Windows or Android printer there.
+  const cleanup = () => {
+    document.body.classList.remove('labels-printing');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  document.body.classList.add('labels-printing');
+  setMessage('labelMessage', 'Opening print window. Select your 50 × 30 mm label printer.', false);
+  try {
+    window.print();
+  } catch (error) {
+    cleanup();
+    setMessage('labelMessage', 'Could not open print window: ' + (error?.message || error), true);
   }
-  const clean = value => String(value ?? '').normalize('NFKD').replace(/[^\x20-\x7E]/g, '').replace(/"/g, "'").trim();
-  const name = clean(product.name).slice(0, 28);
-  const barcode = clean(product.barcode);
-  const mrp = Number(product.mrp || 0).toFixed(2);
-  const selling = Number(product.selling_price || 0).toFixed(2);
-  const commands = ['SIZE 50 mm,30 mm','GAP 2 mm,0 mm','DIRECTION 1','CLS',
-    'TEXT 16,12,"2",0,1,1,"' + name + '"',
-    'BARCODE 22,55,"128",92,1,0,2,4,"' + barcode + '"',
-    'TEXT 12,190,"2",0,1,1,"MRP Rs ' + mrp + '"',
-    'TEXT 220,190,"2",0,1,1,"SELL Rs ' + selling + '"',
-    'PRINT 1,' + quantity,''].join('\r\n');
-  let binary = '';
-  for (let i = 0; i < commands.length; i++) binary += String.fromCharCode(commands.charCodeAt(i) & 0xff);
-  const data = btoa(binary);
-  const plugin = window.RSMartBluetoothPrinter;
-  if (plugin) {
-    try {
-      setMessage('labelMessage', 'Sending labels to connected Bluetooth printer...', false);
-      await plugin.printRaw({ data });
-      setMessage('labelMessage', quantity + ' label(s) sent to Bluetooth printer.', false);
-    } catch (error) {
-      setMessage('labelMessage', 'Bluetooth label print failed: ' + (error?.message || error), true);
-    }
-    return;
-  }
-  const chosen = (el('windowsPrinterTarget')?.value || '').split('|');
-  if (chosen.length === 2 && chosen[0] && chosen[1]) {
-    try {
-      const response = await fetch('http://127.0.0.1:8765/api/print', {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({transport:chosen[0], target:chosen[1], dataBase64:data})
-      });
-      const result = await response.json();
-      if (!response.ok || !result.ok) throw new Error(result.error || 'Printer bridge failed');
-      setMessage('labelMessage', quantity + ' label(s) sent to laptop printer.', false);
-    } catch (error) {
-      setMessage('labelMessage', 'Laptop label print failed: ' + (error?.message || error), true);
-    }
-    return;
-  }
-  setMessage('labelMessage', 'Connect Bluetooth in the RS MART Android app or select a Windows printer.', true);
 }
 
 function updatePurchaseTotal() {
