@@ -2631,46 +2631,69 @@ db.auth.onAuthStateChange((event, session) => {
   const emailInput = document.getElementById('loginEmail');
   const message = document.getElementById('loginMessage');
   if (!button || !emailInput || !message) return;
-  // Bind OTP verification from this isolated script so a startup error elsewhere
-  // in the large billing script cannot leave the form doing a normal page reload.
+  // Independent OTP verifier: does not depend on the large billing script.
   const verifyForm = document.getElementById('otpVerifyForm');
   const verifyButton = document.getElementById('verifyOtpButton');
-  // Use a real button click instead of a submit action so mobile browsers
-  // cannot navigate/reload the page while the asynchronous OTP request runs.
+  let otpVerifyBusy = false;
+  async function verifyOtpIndependently(event) {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+    }
+    if (otpVerifyBusy) return;
+    const email = emailInput.value.trim().toLowerCase();
+    const tokenInput = document.getElementById('loginOtp');
+    const token = tokenInput ? tokenInput.value.trim() : '';
+    if (email !== 'rsmart.mulapeta@gmail.com' || !/^\\d{6,8}$/.test(token)) {
+      message.className = 'error';
+      message.textContent = 'Enter the authorized Gmail address and a 6- or 8-digit OTP.';
+      return;
+    }
+    if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+      message.className = 'error';
+      message.textContent = 'Supabase login library did not load. Refresh the page; do not resend OTP.';
+      return;
+    }
+    otpVerifyBusy = true;
+    if (verifyButton) verifyButton.disabled = true;
+    message.className = 'status';
+    message.textContent = 'Verifying OTP with Supabase...';
+    try {
+      const response = await fetch('https://dzrujnsdcbhjdhalivqd.supabase.co/auth/v1/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD' },
+        body: JSON.stringify({ type: 'email', email: email, token: token })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.msg || result.message || result.error_description || result.error || ('Supabase verification HTTP ' + response.status));
+      if (!result.access_token || !result.refresh_token || !result.user) throw new Error('Supabase did not return a complete login session. Use the newest OTP.');
+      if (String(result.user.email || '').toLowerCase() !== 'rsmart.mulapeta@gmail.com') throw new Error('This Gmail account is not authorized for RS MART.');
+      const loginClient = window.supabase.createClient('https://dzrujnsdcbhjdhalivqd.supabase.co', 'sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD', {
+        auth: { storage: window.localStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+      });
+      const saved = await loginClient.auth.setSession({ access_token: result.access_token, refresh_token: result.refresh_token });
+      if (saved.error) throw saved.error;
+      const checked = await loginClient.auth.getSession();
+      if (checked.error || !checked.data || !checked.data.session || !checked.data.session.user) throw (checked.error || new Error('Login session could not be saved on this device.'));
+      message.className = 'status';
+      message.textContent = 'OTP verified. Opening RS MART...';
+      if (tokenInput) tokenInput.value = '';
+      window.setTimeout(function () { window.location.reload(); }, 700);
+    } catch (error) {
+      message.className = 'error';
+      message.textContent = 'OTP verification failed: ' + (error && error.message ? error.message : String(error));
+    } finally {
+      otpVerifyBusy = false;
+      if (verifyButton) verifyButton.disabled = false;
+    }
+  }
   if (verifyButton) {
     verifyButton.type = 'button';
-    verifyButton.addEventListener('click', function (event) {
-      event.preventDefault();
-      event.stopPropagation();
-      const verify = window.verifyRsMartOtp;
-      if (typeof verify === 'function') {
-        Promise.resolve(verify(event)).catch(function (error) {
-          message.className = 'error';
-          message.textContent = 'OTP verification could not start: ' + (error && error.message ? error.message : String(error));
-        });
-      } else {
-        message.className = 'error';
-        message.textContent = 'OTP verification code did not load. The page will stay here; please do not resend OTP.';
-      }
-    }, true);
+    verifyButton.addEventListener('click', verifyOtpIndependently, true);
   }
   if (verifyForm) {
-    // Capture the submit before any other listener or the browser's form navigation.
-    verifyForm.addEventListener('submit', function (event) {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      const verify = window.verifyRsMartOtp;
-      if (typeof verify === 'function') {
-        Promise.resolve(verify(event)).catch(function (error) {
-          message.className = 'error';
-          message.textContent = 'OTP verification could not start: ' + (error && error.message ? error.message : String(error));
-        });
-      } else {
-        message.className = 'error';
-        message.textContent = 'OTP login code did not load. Refresh the page once; do not resend OTP yet.';
-      }
-    }, true);
+    verifyForm.addEventListener('submit', verifyOtpIndependently, true);
   }
   button.addEventListener('click', async function () {
     const email = emailInput.value.trim().toLowerCase();
