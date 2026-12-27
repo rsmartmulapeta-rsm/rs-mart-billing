@@ -1089,6 +1089,67 @@ el('editBarcode').addEventListener('input', () => {
   }
 });
 
+// Look up scanned company barcodes: first RS MART database, then public product catalog.
+// Public catalogs may provide product name but usually do not provide Indian retail MRP.
+let companyBarcodeLookupTimer = null;
+let companyBarcodeLookupToken = 0;
+async function lookupCompanyBarcodeProduct() {
+  const barcode = el('barcode').value.trim();
+  const token = ++companyBarcodeLookupToken;
+  if (!barcode || /^RSM\\d{9}$/i.test(barcode)) return;
+  setMessage('productMessage', 'Barcode details searching...', false);
+  try {
+    const { data: existing, error } = await db.from('products')
+      .select('id,name,category_id,purchase_price,mrp,selling_price,stock')
+      .eq('barcode', barcode).maybeSingle();
+    if (token !== companyBarcodeLookupToken) return;
+    if (error) throw error;
+    if (existing) {
+      el('pname').value = existing.name || '';
+      el('productCategory').value = existing.category_id == null ? '' : String(existing.category_id);
+      el('purchase').value = existing.purchase_price ?? '';
+      el('mrp').value = existing.mrp ?? '';
+      el('selling').value = existing.selling_price ?? '';
+      el('stock').value = existing.stock ?? 0;
+      setMessage('productMessage', 'Existing RS MART product found. Details filled automatically.', false);
+      return;
+    }
+    const response = await fetch(
+      'https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(barcode) +
+      '.json?fields=product_name,product_name_en,brands,quantity',
+      { headers: { 'Accept': 'application/json' } }
+    );
+    if (!response.ok) throw new Error('Product database unavailable');
+    const result = await response.json();
+    if (token !== companyBarcodeLookupToken) return;
+    const product = result && result.status === 1 ? result.product : null;
+    if (product) {
+      const name = product.product_name || product.product_name_en || '';
+      if (name && !el('pname').value.trim()) el('pname').value = name;
+      const brand = product.brands ? ' | Brand: ' + product.brands : '';
+      const quantity = product.quantity ? ' | Pack: ' + product.quantity : '';
+      setMessage('productMessage',
+        'Product name fetched from public database.' + brand + quantity +
+        ' MRP not available there; enter packet MRP manually.', false);
+    } else {
+      setMessage('productMessage',
+        'Barcode number scanned, but product details were not found. Enter Product Name and packet MRP manually.', true);
+    }
+  } catch (error) {
+    if (token !== companyBarcodeLookupToken) return;
+    setMessage('productMessage',
+      'Barcode scanned. Online lookup failed; enter Product Name and MRP manually. ' +
+      (error && error.message ? error.message : ''), true);
+  }
+}
+el('barcode').addEventListener('input', () => {
+  clearTimeout(companyBarcodeLookupTimer);
+  const value = el('barcode').value.trim();
+  if (!value || /^RSM\\d{9}$/i.test(value)) return;
+  companyBarcodeLookupTimer = setTimeout(lookupCompanyBarcodeProduct, 650);
+});
+
+
 async function saveProduct() {
   const button = el('saveProductButton');
   const name = el('pname').value.trim();
