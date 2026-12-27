@@ -2439,9 +2439,10 @@ el('billingBarcode').addEventListener('input', function() {
   if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
   const input = this;
   // Allow the scanner to finish sending every digit before matching.
+  // Wait longer for scanners that transmit digits with a slower interval.
   barcodeScanTimer = setTimeout(() => {
     if (input.value.trim()) void processBillingBarcode(input);
-  }, 350);
+  }, 1000);
 });
 el('productBillingSection').addEventListener('click', function(event) {
   if (event.target.closest('button, select, input')) return;
@@ -2455,7 +2456,9 @@ document.addEventListener('keydown', function(event) {
   const section = el('productBillingSection');
   if (!document.body.classList.contains('authenticated') || !section || !section.getClientRects().length) return;
   const target = event.target;
-  if (target && target !== document.body && target !== document.documentElement && target.id !== 'billingBarcode') return;
+  // The dedicated billing barcode input handles its own scan events.
+  // The global fallback is only for scans received while focus is elsewhere.
+  if (target && (target.id === 'billingBarcode' || (target !== document.body && target !== document.documentElement))) return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === 'Enter') {
     if (globalBarcodeBuffer.length >= 6) {
