@@ -2355,6 +2355,7 @@ async function initRsMartApp() {
 // Barcode scanners behave like keyboards. Give scanning its own focused field.
 let barcodeScanTimer = null;
 let lastProcessedBillingBarcode = '';
+let lastProcessedBillingBarcodeAt = 0;
 function normalizeScannedBarcode(value) {
   const raw = String(value || '').trim().toUpperCase();
   const compact = raw.replace(/[^A-Z0-9]/g, '');
@@ -2366,6 +2367,15 @@ async function processBillingBarcode(input) {
   const scannedRaw = input.value;
   const scanned = normalizeScannedBarcode(scannedRaw);
   if (!scanned) return false;
+  // The dedicated input and backup keyboard listener can see the same scan.
+  // Deduplicate that event pair, while allowing a later intentional rescan.
+  const scanNow = Date.now();
+  if (scanned === lastProcessedBillingBarcode && scanNow - lastProcessedBillingBarcodeAt < 800) {
+    input.value = '';
+    return false;
+  }
+  lastProcessedBillingBarcode = scanned;
+  lastProcessedBillingBarcodeAt = scanNow;
   // Ensure the complete product catalogue is loaded before matching a scan.
   if (!allProducts.length) {
     await loadProducts();
@@ -2445,9 +2455,7 @@ document.addEventListener('keydown', function(event) {
   const section = el('productBillingSection');
   if (!document.body.classList.contains('authenticated') || !section || !section.getClientRects().length) return;
   const target = event.target;
-  // The dedicated scan input has its own listeners; never process its keystrokes twice.
-  if (target && target.id === 'billingBarcode') return;
-  if (target && target !== document.body && target !== document.documentElement) return;
+  if (target && target !== document.body && target !== document.documentElement && target.id !== 'billingBarcode') return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === 'Enter') {
     if (globalBarcodeBuffer.length >= 6) {
