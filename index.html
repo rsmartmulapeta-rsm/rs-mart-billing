@@ -373,7 +373,15 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 const SUPABASE_URL = 'https://dzrujnsdcbhjdhalivqd.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD';
 // Keep the login screen alive even if the optional Supabase SDK CDN fails to load.
-const db = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+const db = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: {
+    // Persist the admin session explicitly on mobile browsers and Android WebView.
+    storage: window.localStorage,
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false
+  }
+}) : null;
 // Isolated client for login OTP: avoids waiting behind the billing app's persisted auth-session lock.
 const otpClient = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { storageKey: 'rsmart-otp-request', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
@@ -522,19 +530,22 @@ async function verifyRsMartOtp(event) {
     if (error) throw error;
     if (!data?.user || String(data.user.email || '').toLowerCase() !== RS_MART_ADMIN_EMAIL) throw new Error('OTP was accepted but the returned account is not the authorized RS MART admin.');
     otpLoginJustSucceededAt = Date.now();
-    // Confirm that the OTP exchange has left a persisted session before opening the billing app.
-    let sessionCheck = await db.auth.getSession();
-    if (!sessionCheck.data?.session && data.session?.access_token && data.session?.refresh_token) {
-      const restoredSession = await db.auth.setSession({
-        access_token: data.session.access_token,
-        refresh_token: data.session.refresh_token
-      });
-      if (restoredSession.error) throw restoredSession.error;
-      sessionCheck = await db.auth.getSession();
+    // Explicitly persist the session returned by OTP verification before opening the app.
+    if (!data.session?.access_token || !data.session?.refresh_token) {
+      throw new Error('OTP was accepted, but Supabase did not return a login session. Please request a fresh OTP.');
     }
-    if (!sessionCheck.data?.session) throw new Error('OTP verified, but the login session could not be saved. Please try again.');
+    const savedSession = await db.auth.setSession({
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token
+    });
+    if (savedSession.error) throw savedSession.error;
+    const sessionCheck = await db.auth.getSession();
+    const activeSession = sessionCheck.data?.session || savedSession.data?.session;
+    if (!activeSession?.user || String(activeSession.user.email || '').toLowerCase() !== RS_MART_ADMIN_EMAIL) {
+      throw new Error('OTP verified, but the admin session could not be restored on this device. Please try again.');
+    }
     document.getElementById('loginOtp').value = '';
-    startAuthenticatedApp(sessionCheck.data.session.user || data.user);
+    startAuthenticatedApp(activeSession.user);
   } catch (error) {
     message.textContent = 'OTP verification failed: ' + error.message;
   } finally {
