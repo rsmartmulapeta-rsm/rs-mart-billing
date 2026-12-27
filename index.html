@@ -2650,7 +2650,7 @@ db.auth.onAuthStateChange((event, session) => {
       message.textContent = 'Gmail address mismatch. Please use rsmart.mulapeta@gmail.com.';
       return;
     }
-    if (!/^\d{6,8}$/.test(token)) {
+    if (!/^[0-9]{6,8}$/.test(token)) {
       message.className = 'error';
       message.textContent = 'OTP format issue: enter only the 6 or 8 digits from the latest Gmail OTP. Do not include spaces or other characters.';
       return;
