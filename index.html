@@ -159,8 +159,8 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <input id="purchase" type="number" min="0.01" step="0.01" placeholder="Purchase Price (optional)">
     <p class="small">Purchase Price teliyakapotey blank ga vadileyandi. Purchase Bill record chesinappudu automatic-ga update avutundi.</p>
     <input id="mrp" type="number" min="0" step="0.01" placeholder="MRP">
-    <input id="selling" type="number" min="0.01" step="0.01" placeholder="Selling Price (auto: MRP less 2%)">
-    <p class="small">Selling Price automatic-ga MRP kanna 2% takkuva calculate avutundi. Kavalsite save mundu edit cheyyachu.</p>
+    <input id="selling" type="number" min="0.01" step="0.01" placeholder="Selling Price (company barcode: auto 2% off)">
+    <p class="small">Company barcode scan/type cheste MRP meeda 2% discount automatic. RS MART barcode or barcode lekunte Selling Price manual-ga enter cheyyandi.</p>
     <input id="stock" type="number" min="0" step="0.01" value="24" placeholder="Opening Stock (default 24)">
     <button type="button" id="saveProductButton" onclick="saveProduct()">Save Product</button>
     <p id="productMessage"></p>
@@ -176,7 +176,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <input id="editPurchase" type="number" min="0.01" step="0.01" placeholder="Purchase Price (optional)">
     <p class="small">Purchase Price teliyakapotey blank ga vadileyandi; later purchase entry tho update cheyyachu.</p>
     <input id="editMrp" type="number" min="0" step="0.01" placeholder="MRP">
-    <input id="editSelling" type="number" min="0.01" step="0.01" placeholder="Selling Price (auto: MRP less 2%)">
+    <input id="editSelling" type="number" min="0.01" step="0.01" placeholder="Selling Price (company barcode: auto 2% off)">
     <input id="editStock" type="number" min="0" step="0.01" placeholder="Current Stock">
     <div class="actions">
       <button type="button" id="updateProductButton" onclick="updateProduct()">Update Product</button>
@@ -1050,23 +1050,44 @@ function isValidProductMoney(value, allowZero) {
     value <= 99999999.99;
 }
 
-// RS MART default selling price: exactly 2% below MRP, rounded to paise.
+// Company packet barcodes receive the automatic 2% MRP discount.
+// RS MART-generated labels use the RSM + 9-digit product ID format and stay manual.
+function isCompanyProductBarcode(value) {
+  const barcode = String(value || '').trim();
+  return Boolean(barcode) && !/^RSM\d{9}$/i.test(barcode);
+}
+
 function calculateRsMartSellingPrice(mrpValue) {
   const mrp = Number(mrpValue);
   if (!Number.isFinite(mrp) || mrp <= 0) return '';
   return (Math.round((mrp * 0.98 + Number.EPSILON) * 100) / 100).toFixed(2);
 }
 
-function applyRsMartMrpPricing(mrpId, sellingId) {
+function applyRsMartMrpPricing(mrpId, sellingId, barcodeId) {
   const mrpInput = el(mrpId);
   const sellingInput = el(sellingId);
-  if (!mrpInput || !sellingInput) return;
-  const calculated = calculateRsMartSellingPrice(mrpInput.value);
-  sellingInput.value = calculated;
+  const barcodeInput = el(barcodeId);
+  if (!mrpInput || !sellingInput || !barcodeInput ||
+      !isCompanyProductBarcode(barcodeInput.value)) return;
+  sellingInput.value = calculateRsMartSellingPrice(mrpInput.value);
 }
 
-el('mrp').addEventListener('input', () => applyRsMartMrpPricing('mrp', 'selling'));
-el('editMrp').addEventListener('input', () => applyRsMartMrpPricing('editMrp', 'editSelling'));
+el('mrp').addEventListener('input', () => applyRsMartMrpPricing('mrp', 'selling', 'barcode'));
+el('editMrp').addEventListener('input', () => applyRsMartMrpPricing('editMrp', 'editSelling', 'editBarcode'));
+el('barcode').addEventListener('input', () => {
+  if (isCompanyProductBarcode(el('barcode').value)) {
+    applyRsMartMrpPricing('mrp', 'selling', 'barcode');
+  } else {
+    el('selling').value = '';
+  }
+});
+el('editBarcode').addEventListener('input', () => {
+  if (isCompanyProductBarcode(el('editBarcode').value)) {
+    applyRsMartMrpPricing('editMrp', 'editSelling', 'editBarcode');
+  } else {
+    el('editSelling').value = '';
+  }
+});
 
 async function saveProduct() {
   const button = el('saveProductButton');
@@ -1082,7 +1103,7 @@ async function saveProduct() {
   if (!name || (purchase !== null && !isValidProductMoney(purchase, false)) ||
       !isValidProductMoney(mrp, true) || !isValidProductMoney(selling, false) ||
       !hasAtMostTwoDecimals(stock) || stock < 0) {
-    setMessage('productMessage', 'Enter product name and valid prices/stock. Selling Price is calculated as 2% below MRP.', true);
+    setMessage('productMessage', 'Enter product name and valid prices/stock. 2% automatic discount applies only to company barcodes; RS MART barcode products need a manual Selling Price.', true);
     return;
   }
 
@@ -1106,7 +1127,7 @@ async function saveProduct() {
     if (!data) throw new Error('Product was not saved. Please try again.');
     ['barcode','pname','productCategory','purchase','mrp','selling'].forEach(id => { el(id).value=''; });
     el('stock').value = '24';
-    setMessage('productMessage', 'Product saved successfully. Selling Price is 2% below MRP. Product ID: ' + data.id, false);
+    setMessage('productMessage', 'Product saved successfully. Company barcode pricing rule applied where eligible. Product ID: ' + data.id, false);
     await loadProducts();
   } catch (error) {
     setMessage('productMessage', 'Product save failed: ' + error.message, true);
@@ -1152,7 +1173,7 @@ async function updateProduct() {
   if (!editingProductId || !name || (purchase !== null && !isValidProductMoney(purchase, false)) ||
       !isValidProductMoney(mrp, true) || !isValidProductMoney(selling, false) ||
       !hasAtMostTwoDecimals(stock) || stock < 0) {
-    setMessage('editProductMessage', 'Enter valid product details. Prices must have up to 2 decimal places.', true);
+    setMessage('editProductMessage', 'Enter valid product details. 2% automatic discount applies only to company barcodes; RS MART barcode products need a manual Selling Price.', true);
     return;
   }
   button.disabled = true;
