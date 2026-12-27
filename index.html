@@ -75,7 +75,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   <form id="otpVerifyForm" style="display:none;margin-top:14px">
     <label for="loginOtp">6- or 8-digit OTP</label>
     <input id="loginOtp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" placeholder="Enter Gmail OTP" required>
-    <button id="verifyOtpButton" type="submit" style="width:100%;margin-top:10px">Verify OTP & Login</button>
+    <button id="verifyOtpButton" type="button" style="width:100%;margin-top:10px">Verify OTP & Login</button>
     <button id="resendOtpButton" type="button" style="width:100%;margin-top:8px;background:#1769aa">Resend OTP</button>
   </form>
   <p id="loginMessage" class="status" role="status" aria-live="polite"></p>
@@ -2634,6 +2634,26 @@ db.auth.onAuthStateChange((event, session) => {
   // Bind OTP verification from this isolated script so a startup error elsewhere
   // in the large billing script cannot leave the form doing a normal page reload.
   const verifyForm = document.getElementById('otpVerifyForm');
+  const verifyButton = document.getElementById('verifyOtpButton');
+  // Use a real button click instead of a submit action so mobile browsers
+  // cannot navigate/reload the page while the asynchronous OTP request runs.
+  if (verifyButton) {
+    verifyButton.type = 'button';
+    verifyButton.addEventListener('click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      const verify = window.verifyRsMartOtp;
+      if (typeof verify === 'function') {
+        Promise.resolve(verify(event)).catch(function (error) {
+          message.className = 'error';
+          message.textContent = 'OTP verification could not start: ' + (error && error.message ? error.message : String(error));
+        });
+      } else {
+        message.className = 'error';
+        message.textContent = 'OTP verification code did not load. The page will stay here; please do not resend OTP.';
+      }
+    }, true);
+  }
   if (verifyForm) {
     // Capture the submit before any other listener or the browser's form navigation.
     verifyForm.addEventListener('submit', function (event) {
