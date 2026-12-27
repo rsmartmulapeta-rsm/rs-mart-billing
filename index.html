@@ -2475,13 +2475,12 @@ document.addEventListener('keydown', function(event) {
   if (!/^[A-Za-z0-9]$/.test(event.key)) return;
   const now = Date.now();
   const gap = now - globalBarcodeLastKeyAt;
-  if (!globalBarcodeLastKeyAt || gap > 120) {
+  if (!globalBarcodeLastKeyAt || gap > 250) {
     globalBarcodeBuffer = event.key;
     globalBarcodeSequenceIsFast = true;
   } else {
     globalBarcodeBuffer += event.key;
   }
-  if (gap > 120 && globalBarcodeLastKeyAt) globalBarcodeSequenceIsFast = false;
   globalBarcodeLastKeyAt = now;
   if (globalBarcodeTimer) clearTimeout(globalBarcodeTimer);
   globalBarcodeTimer = setTimeout(() => {
