@@ -526,20 +526,37 @@ async function verifyRsMartOtp(event) {
   button.disabled = true;
   message.textContent = 'Verifying OTP...';
   try {
-    // Verify OTP directly on the same Supabase client used by the billing app.
-    // This lets Supabase persist the session once, avoiding cross-client session transfer.
-    if (!db) throw new Error('Login service did not initialize. Reload the RS MART page and try again.');
-    const { data, error } = await db.auth.verifyOtp({ email, token, type: 'email' });
-    if (error) throw error;
-    if (!data?.user || String(data.user.email || '').toLowerCase() !== RS_MART_ADMIN_EMAIL) {
-      throw new Error('OTP was accepted but the returned account is not the authorized RS MART admin.');
+    // Verify through Supabase Auth's HTTP endpoint first. This avoids a broken
+    // or blocked browser SDK verifyOtp call silently returning the user to login.
+    const response = await fetch(SUPABASE_URL + '/auth/v1/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
+      body: JSON.stringify({ type: 'email', email, token })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(result.msg || result.message || result.error_description || result.error || ('Supabase verification HTTP ' + response.status));
     }
-    if (!data.session?.access_token || !data.session?.refresh_token) {
-      throw new Error('OTP was accepted, but Supabase did not return a login session. Please request a fresh OTP.');
+    if (!result.access_token || !result.refresh_token || !result.user) {
+      throw new Error('Supabase accepted the request but did not return a complete login session. Please use the newest OTP.');
+    }
+    if (String(result.user.email || '').toLowerCase() !== RS_MART_ADMIN_EMAIL) {
+      throw new Error('OTP was accepted for an account that is not authorized for RS MART.');
+    }
+    if (!db) throw new Error('Billing database SDK did not load. Please reload the RS MART page.');
+    const { error: sessionError } = await db.auth.setSession({
+      access_token: result.access_token,
+      refresh_token: result.refresh_token
+    });
+    if (sessionError) throw sessionError;
+    const { data: verifiedSession, error: sessionCheckError } = await db.auth.getSession();
+    if (sessionCheckError) throw sessionCheckError;
+    if (!verifiedSession?.session?.user) {
+      throw new Error('OTP verified, but the login session could not be saved on this device. Please reload and sign in again.');
     }
     otpLoginJustSucceededAt = Date.now();
     document.getElementById('loginOtp').value = '';
-    startAuthenticatedApp(data.user);
+    startAuthenticatedApp(verifiedSession.session.user);
   } catch (error) {
     message.textContent = 'OTP verification failed: ' + error.message;
   } finally {
