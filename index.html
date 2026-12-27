@@ -380,6 +380,8 @@ const otpClient = window.supabase?.createClient ? window.supabase.createClient(S
 }) : null;
 const RS_MART_ADMIN_EMAIL = 'rsmart.mulapeta@gmail.com';
 let appStarted = false;
+// Prevent a delayed initial-auth SIGNED_OUT notification from closing the app immediately after a valid OTP login.
+let otpLoginJustSucceededAt = 0;
 let crossDeviceSyncTimer = null;
 
 function startCrossDeviceSync() {
@@ -518,6 +520,8 @@ async function verifyRsMartOtp(event) {
   try {
     const { data, error } = await db.auth.verifyOtp({ email, token, type: 'email' });
     if (error) throw error;
+    if (!data?.user || String(data.user.email || '').toLowerCase() !== RS_MART_ADMIN_EMAIL) throw new Error('OTP was accepted but the returned account is not the authorized RS MART admin.');
+    otpLoginJustSucceededAt = Date.now();
     document.getElementById('loginOtp').value = '';
     startAuthenticatedApp(data.user);
   } catch (error) {
@@ -2571,6 +2575,8 @@ db.auth.onAuthStateChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY') {
     showLogin('This old reset link is not used. Please sign in with Gmail OTP.');
   } else if (event === 'SIGNED_OUT') {
+    // Ignore only a stale sign-out event racing the just-completed OTP exchange.
+    if (otpLoginJustSucceededAt && Date.now() - otpLoginJustSucceededAt < 15000) return;
     appStarted = false;
     showLogin('You have been signed out.');
   } else if (session && ['INITIAL_SESSION', 'SIGNED_IN', 'TOKEN_REFRESHED', 'USER_UPDATED'].includes(event)) {
