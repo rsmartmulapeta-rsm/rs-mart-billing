@@ -2426,7 +2426,7 @@ el('billingBarcode').addEventListener('input', function() {
   // Allow the scanner to finish sending every digit before matching.
   barcodeScanTimer = setTimeout(() => {
     if (input.value.trim()) processBillingBarcode(input);
-  }, 350);
+  }, 1000);
 });
 el('productBillingSection').addEventListener('click', function(event) {
   if (event.target.closest('button, select, input')) return;
@@ -2455,7 +2455,7 @@ document.addEventListener('keydown', function(event) {
   }
   if (!/^[A-Za-z0-9]$/.test(event.key)) return;
   const now = Date.now();
-  if (now - globalBarcodeLastKeyAt > 120) globalBarcodeBuffer = '';
+  if (now - globalBarcodeLastKeyAt > 500) globalBarcodeBuffer = '';
   globalBarcodeLastKeyAt = now;
   globalBarcodeBuffer += event.key;
   if (globalBarcodeTimer) clearTimeout(globalBarcodeTimer);
@@ -2466,7 +2466,7 @@ document.addEventListener('keydown', function(event) {
       processBillingBarcode(field);
     }
     globalBarcodeBuffer = '';
-  }, 450);
+  }, 1000);
 });
 // Retain barcode support when a scanner is used in the product-name box.
 function addScannedBarcodeIfMatched(input) {
