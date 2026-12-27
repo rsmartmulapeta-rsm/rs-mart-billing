@@ -522,8 +522,19 @@ async function verifyRsMartOtp(event) {
     if (error) throw error;
     if (!data?.user || String(data.user.email || '').toLowerCase() !== RS_MART_ADMIN_EMAIL) throw new Error('OTP was accepted but the returned account is not the authorized RS MART admin.');
     otpLoginJustSucceededAt = Date.now();
+    // Confirm that the OTP exchange has left a persisted session before opening the billing app.
+    let sessionCheck = await db.auth.getSession();
+    if (!sessionCheck.data?.session && data.session?.access_token && data.session?.refresh_token) {
+      const restoredSession = await db.auth.setSession({
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token
+      });
+      if (restoredSession.error) throw restoredSession.error;
+      sessionCheck = await db.auth.getSession();
+    }
+    if (!sessionCheck.data?.session) throw new Error('OTP verified, but the login session could not be saved. Please try again.');
     document.getElementById('loginOtp').value = '';
-    startAuthenticatedApp(data.user);
+    startAuthenticatedApp(sessionCheck.data.session.user || data.user);
   } catch (error) {
     message.textContent = 'OTP verification failed: ' + error.message;
   } finally {
@@ -2575,10 +2586,20 @@ db.auth.onAuthStateChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY') {
     showLogin('This old reset link is not used. Please sign in with Gmail OTP.');
   } else if (event === 'SIGNED_OUT') {
-    // Ignore only a stale sign-out event racing the just-completed OTP exchange.
-    if (otpLoginJustSucceededAt && Date.now() - otpLoginJustSucceededAt < 15000) return;
-    appStarted = false;
-    showLogin('You have been signed out.');
+    // Re-check persisted auth state: an old SIGNED_OUT event can arrive while a new OTP session is being stored.
+    db.auth.getSession().then(({ data, error }) => {
+      if (data?.session) {
+        startAuthenticatedApp(data.session.user);
+        return;
+      }
+      if (otpLoginJustSucceededAt && Date.now() - otpLoginJustSucceededAt < 30000) return;
+      appStarted = false;
+      showLogin(error ? 'Session check failed: ' + error.message : 'You have been signed out.');
+    }).catch(error => {
+      if (otpLoginJustSucceededAt && Date.now() - otpLoginJustSucceededAt < 30000) return;
+      appStarted = false;
+      showLogin('Session check failed: ' + error.message);
+    });
   } else if (session && ['INITIAL_SESSION', 'SIGNED_IN', 'TOKEN_REFRESHED', 'USER_UPDATED'].includes(event)) {
     // Supabase emits INITIAL_SESSION on page load when a valid session is
     // already stored. Restore the authenticated app after refresh/reopen.
