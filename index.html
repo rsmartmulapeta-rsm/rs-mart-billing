@@ -158,7 +158,8 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <select id="productCategory"><option value="">Select Category</option></select>
     <input id="purchase" type="number" min="0" step="0.01" placeholder="Purchase Price">
     <input id="mrp" type="number" min="0" step="0.01" placeholder="MRP">
-    <input id="selling" type="number" min="0.01" step="0.01" placeholder="Selling Price">
+    <input id="selling" type="number" min="0.01" step="0.01" placeholder="Selling Price (auto: MRP less 2%)">
+    <p class="small">Selling Price automatic-ga MRP kanna 2% takkuva calculate avutundi. Kavalsite save mundu edit cheyyachu.</p>
     <input id="stock" type="number" min="0" step="0.01" placeholder="Opening Stock">
     <button type="button" id="saveProductButton" onclick="saveProduct()">Save Product</button>
     <p id="productMessage"></p>
@@ -173,7 +174,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <select id="editProductCategory"><option value="">Select Category</option></select>
     <input id="editPurchase" type="number" min="0" step="0.01" placeholder="Purchase Price">
     <input id="editMrp" type="number" min="0" step="0.01" placeholder="MRP">
-    <input id="editSelling" type="number" min="0.01" step="0.01" placeholder="Selling Price">
+    <input id="editSelling" type="number" min="0.01" step="0.01" placeholder="Selling Price (auto: MRP less 2%)">
     <input id="editStock" type="number" min="0" step="0.01" placeholder="Current Stock">
     <div class="actions">
       <button type="button" id="updateProductButton" onclick="updateProduct()">Update Product</button>
@@ -1045,6 +1046,69 @@ function hasAtMostTwoDecimals(value) {
 function isValidProductMoney(value, allowZero) {
   return hasAtMostTwoDecimals(value) && value >= (allowZero ? 0 : 0.01) &&
     value <= 99999999.99;
+}
+
+// RS MART default selling price: exactly 2% below MRP, rounded to paise.
+function calculateRsMartSellingPrice(mrpValue) {
+  const mrp = Number(mrpValue);
+  if (!Number.isFinite(mrp) || mrp <= 0) return '';
+  return (Math.round((mrp * 0.98 + Number.EPSILON) * 100) / 100).toFixed(2);
+}
+
+function applyRsMartMrpPricing(mrpId, sellingId) {
+  const mrpInput = el(mrpId);
+  const sellingInput = el(sellingId);
+  if (!mrpInput || !sellingInput) return;
+  const calculated = calculateRsMartSellingPrice(mrpInput.value);
+  sellingInput.value = calculated;
+}
+
+el('mrp').addEventListener('input', () => applyRsMartMrpPricing('mrp', 'selling'));
+el('editMrp').addEventListener('input', () => applyRsMartMrpPricing('editMrp', 'editSelling'));
+
+async function saveProduct() {
+  const button = el('saveProductButton');
+  const name = el('pname').value.trim();
+  const barcode = el('barcode').value.trim() || null;
+  const purchase = Number(el('purchase').value);
+  const mrp = Number(el('mrp').value);
+  const selling = Number(el('selling').value);
+  const stock = Number(el('stock').value || 0);
+  const categoryId = Number(el('productCategory').value) || null;
+
+  if (!name || !isValidProductMoney(purchase, true) ||
+      !isValidProductMoney(mrp, true) || !isValidProductMoney(selling, false) ||
+      !hasAtMostTwoDecimals(stock) || stock < 0) {
+    setMessage('productMessage', 'Enter product name and valid prices/stock. Selling Price is calculated as 2% below MRP.', true);
+    return;
+  }
+
+  button.disabled = true;
+  setMessage('productMessage', 'Saving product...', false);
+  try {
+    if (barcode) {
+      const {data: duplicate, error: barcodeCheckError} = await db.from('products')
+        .select('id,name').eq('barcode', barcode).maybeSingle();
+      if (barcodeCheckError) throw barcodeCheckError;
+      if (duplicate) {
+        setMessage('productMessage', 'This barcode is already assigned to "' + duplicate.name + '". Use Edit Product instead.', true);
+        return;
+      }
+    }
+    const {data,error} = await db.from('products').insert({
+      barcode, name, category_id:categoryId, purchase_price:purchase,
+      mrp, selling_price:selling, stock
+    }).select('id').maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('Product was not saved. Please try again.');
+    ['barcode','pname','productCategory','purchase','mrp','selling','stock'].forEach(id => { el(id).value=''; });
+    setMessage('productMessage', 'Product saved successfully. Selling Price is 2% below MRP. Product ID: ' + data.id, false);
+    await loadProducts();
+  } catch (error) {
+    setMessage('productMessage', 'Product save failed: ' + error.message, true);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function startProductEdit(productId) {
