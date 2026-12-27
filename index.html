@@ -161,7 +161,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <input id="mrp" type="number" min="0" step="0.01" placeholder="MRP">
     <input id="selling" type="number" min="0.01" step="0.01" placeholder="Selling Price (auto: MRP less 2%)">
     <p class="small">Selling Price automatic-ga MRP kanna 2% takkuva calculate avutundi. Kavalsite save mundu edit cheyyachu.</p>
-    <input id="stock" type="number" min="0" step="0.01" placeholder="Opening Stock">
+    <input id="stock" type="number" min="0" step="0.01" value="24" placeholder="Opening Stock (default 24)">
     <button type="button" id="saveProductButton" onclick="saveProduct()">Save Product</button>
     <p id="productMessage"></p>
     <p class="small">Company packet meeda unna barcode ni ikkada scan/type cheyyandi. Ade barcode billing lo panichestundi. Barcode leni products ki RS MART barcode label generate cheyyachu. Prathi barcode oka product ki maatrame use cheyyandi.</p>
@@ -1104,7 +1104,8 @@ async function saveProduct() {
     }).select('id').maybeSingle();
     if (error) throw error;
     if (!data) throw new Error('Product was not saved. Please try again.');
-    ['barcode','pname','productCategory','purchase','mrp','selling','stock'].forEach(id => { el(id).value=''; });
+    ['barcode','pname','productCategory','purchase','mrp','selling'].forEach(id => { el(id).value=''; });
+    el('stock').value = '24';
     setMessage('productMessage', 'Product saved successfully. Selling Price is 2% below MRP. Product ID: ' + data.id, false);
     await loadProducts();
   } catch (error) {
