@@ -2445,7 +2445,9 @@ document.addEventListener('keydown', function(event) {
   const section = el('productBillingSection');
   if (!document.body.classList.contains('authenticated') || !section || !section.getClientRects().length) return;
   const target = event.target;
-  if (target && target !== document.body && target !== document.documentElement && target.id !== 'billingBarcode') return;
+  // The dedicated scan input has its own listeners; never process its keystrokes twice.
+  if (target && target.id === 'billingBarcode') return;
+  if (target && target !== document.body && target !== document.documentElement) return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === 'Enter') {
     if (globalBarcodeBuffer.length >= 6) {
@@ -2475,14 +2477,17 @@ document.addEventListener('keydown', function(event) {
 });
 // Retain barcode support when a scanner is used in the product-name box.
 function addScannedBarcodeIfMatched(input) {
-  const scanned = input.value.trim();
+  const scanned = normalizeScannedBarcode(input.value);
   if (!scanned) return false;
   const match = allProducts.find(p =>
-    p.barcode && String(p.barcode).trim() === scanned
+    p.barcode && normalizeScannedBarcode(p.barcode) === scanned
   );
   if (!match) return false;
-  el('price').value = Number(match.selling_price).toFixed(2);
-  addItem();
+  // Route scans from the product-name field through the same one-unit billing path.
+  const barcodeField = el('billingBarcode');
+  barcodeField.value = scanned;
+  input.value = '';
+  void processBillingBarcode(barcodeField);
   return true;
 }
 el('product').addEventListener('keydown', function(event) {
