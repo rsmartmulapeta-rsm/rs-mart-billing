@@ -70,7 +70,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   <form id="otpRequestForm">
     <label for="loginEmail">Admin Gmail</label>
     <input id="loginEmail" type="email" autocomplete="username" value="rsmart.mulapeta@gmail.com" required>
-    <button id="sendOtpButton" type="button" onclick="sendRsMartOtp(event)" style="width:100%;margin-top:10px">Send Gmail OTP</button>
+    <button id="sendOtpButton" type="button" style="width:100%;margin-top:10px">Send Gmail OTP</button>
   </form>
   <form id="otpVerifyForm" style="display:none;margin-top:14px">
     <label for="loginOtp">6- or 8-digit OTP</label>
@@ -2579,6 +2579,43 @@ db.auth.onAuthStateChange((event, session) => {
 
 </script>
 
+<script>
+/* Independent login handler: keeps Gmail OTP available even if the main app script has an unrelated startup error. */
+(function bindIndependentOtpLogin() {
+  const button = document.getElementById('sendOtpButton');
+  const emailInput = document.getElementById('loginEmail');
+  const message = document.getElementById('loginMessage');
+  if (!button || !emailInput || !message) return;
+  button.addEventListener('click', async function () {
+    const email = emailInput.value.trim().toLowerCase();
+    if (email !== 'rsmart.mulapeta@gmail.com') {
+      message.className = 'error';
+      message.textContent = 'Only the authorized RS MART admin email can sign in.';
+      return;
+    }
+    button.disabled = true;
+    message.className = 'status';
+    message.textContent = 'Sending OTP to your Gmail...';
+    try {
+      const response = await fetch('https://dzrujnsdcbhjdhalivqd.supabase.co/auth/v1/otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': 'sb_publishable_oDN0-GHmzwJTny-bTBWptQ_H4eikCXD' },
+        body: JSON.stringify({ email: email, create_user: false })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.msg || result.message || result.error_description || result.error || ('HTTP ' + response.status));
+      document.getElementById('otpVerifyForm').style.display = 'block';
+      document.getElementById('openGmailButton').style.display = 'block';
+      message.textContent = 'OTP request accepted. Check Gmail Inbox and Spam.';
+    } catch (error) {
+      message.className = 'error';
+      message.textContent = 'OTP request failed: ' + (error.message || error);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+</script>
 
 <script src="./bluetooth-bridge.js"></script>
 <script>
