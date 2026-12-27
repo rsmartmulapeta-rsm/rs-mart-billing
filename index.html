@@ -2400,17 +2400,31 @@ function focusBillingBarcode() {
   if (!field || !document.body.classList.contains('authenticated')) return;
   field.focus({ preventScroll: true });
 }
+// Read keyboard-wedge scanner keys directly in the focused Product Billing field.
 el('billingBarcode').addEventListener('keydown', function(event) {
   if (event.key === 'Enter' || event.key === 'Tab') {
-    event.preventDefault();
-    if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
-    void processBillingBarcode(this);
+    if (this.value.trim()) {
+      event.preventDefault();
+      if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
+      void processBillingBarcode(this);
+    }
+    return;
   }
-});
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.key && event.key.length === 1) {
+    event.preventDefault();
+    this.value += event.key;
+    if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
+    const input = this;
+    barcodeScanTimer = setTimeout(() => {
+      if (input.value.trim()) void processBillingBarcode(input);
+    }, 900);
+  }
+}, true);
+// Also accept scanners/devices that deliver text through normal input events.
 el('billingBarcode').addEventListener('input', function() {
   if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
   const input = this;
-  // Allow slower Bluetooth/2.4GHz scanners to finish sending the full barcode.
   barcodeScanTimer = setTimeout(() => {
     if (input.value.trim()) void processBillingBarcode(input);
   }, 900);
