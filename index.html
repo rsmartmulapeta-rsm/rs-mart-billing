@@ -2362,15 +2362,19 @@ function normalizeScannedBarcode(value) {
   const digits = raw.replace(/\D/g, '');
   return /^\d+$/.test(compact) ? digits : compact;
 }
-function processBillingBarcode(input) {
+async function processBillingBarcode(input) {
   const scannedRaw = input.value;
   const scanned = normalizeScannedBarcode(scannedRaw);
   if (!scanned) return false;
+  // Ensure the complete product catalogue is loaded before matching a scan.
+  if (!allProducts.length) {
+    await loadProducts();
+  }
   const match = allProducts.find(p =>
     p.barcode && normalizeScannedBarcode(p.barcode) === scanned
   );
   if (!match) {
-    setMessage('message', 'Barcode not found: ' + scannedRaw + '. Check Product Management barcode.', true);
+    setMessage('message', 'Barcode not found in loaded products: ' + scannedRaw + '. Refresh Products and verify Product Management barcode.', true);
     return false;
   }
   const price = Number(match.selling_price);
@@ -2398,9 +2402,10 @@ function processBillingBarcode(input) {
     price,
     qty
   });
+  // Keep the matched details visible as well as adding the item to the bill.
   render();
-  el('product').value = '';
-  el('price').value = '';
+  el('product').value = match.name;
+  el('price').value = price.toFixed(2);
   el('qty').value = '1';
   input.value = '';
   lastProcessedBillingBarcode = scanned;
@@ -2425,8 +2430,8 @@ el('billingBarcode').addEventListener('input', function() {
   const input = this;
   // Allow the scanner to finish sending every digit before matching.
   barcodeScanTimer = setTimeout(() => {
-    if (input.value.trim()) processBillingBarcode(input);
-  }, 1000);
+    if (input.value.trim()) void processBillingBarcode(input);
+  }, 350);
 });
 el('productBillingSection').addEventListener('click', function(event) {
   if (event.target.closest('button, select, input')) return;
