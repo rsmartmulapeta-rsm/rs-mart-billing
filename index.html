@@ -2355,7 +2355,6 @@ async function initRsMartApp() {
 // Barcode scanners behave like keyboards. Give scanning its own focused field.
 let barcodeScanTimer = null;
 let lastProcessedBillingBarcode = '';
-let lastProcessedBillingBarcodeAt = 0;
 function normalizeScannedBarcode(value) {
   const raw = String(value || '').trim().toUpperCase();
   const compact = raw.replace(/[^A-Z0-9]/g, '');
@@ -2367,15 +2366,6 @@ async function processBillingBarcode(input) {
   const scannedRaw = input.value;
   const scanned = normalizeScannedBarcode(scannedRaw);
   if (!scanned) return false;
-  // The dedicated input and backup keyboard listener can see the same scan.
-  // Deduplicate that event pair, while allowing a later intentional rescan.
-  const scanNow = Date.now();
-  if (scanned === lastProcessedBillingBarcode && scanNow - lastProcessedBillingBarcodeAt < 800) {
-    input.value = '';
-    return false;
-  }
-  lastProcessedBillingBarcode = scanned;
-  lastProcessedBillingBarcodeAt = scanNow;
   // Ensure the complete product catalogue is loaded before matching a scan.
   if (!allProducts.length) {
     await loadProducts();
@@ -2439,74 +2429,60 @@ el('billingBarcode').addEventListener('input', function() {
   if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
   const input = this;
   // Allow the scanner to finish sending every digit before matching.
-  // Wait longer for scanners that transmit digits with a slower interval.
   barcodeScanTimer = setTimeout(() => {
     if (input.value.trim()) void processBillingBarcode(input);
-  }, 1000);
+  }, 350);
 });
 el('productBillingSection').addEventListener('click', function(event) {
   if (event.target.closest('button, select, input')) return;
   focusBillingBarcode();
 });
-// Backup keyboard-wedge capture: accept rapid scanner keystrokes even if another field has focus.
+// Backup keyboard-wedge capture: scanners may send keys while the scan box has lost focus.
 let globalBarcodeBuffer = '';
 let globalBarcodeTimer = null;
 let globalBarcodeLastKeyAt = 0;
-let globalBarcodeSequenceIsFast = true;
 document.addEventListener('keydown', function(event) {
   const section = el('productBillingSection');
   if (!document.body.classList.contains('authenticated') || !section || !section.getClientRects().length) return;
   const target = event.target;
-  if (target && target.id === 'billingBarcode') return; // Dedicated field handles this scan.
-  if (event.ctrlKey || event.altKey || event.metaKey || event.key === 'Shift') return;
-  if (event.key === 'Enter' || event.key === 'Tab') {
-    if (globalBarcodeBuffer.length >= 6 && globalBarcodeSequenceIsFast) {
+  if (target && target !== document.body && target !== document.documentElement && target.id !== 'billingBarcode') return;
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.key === 'Enter') {
+    if (globalBarcodeBuffer.length >= 6) {
       event.preventDefault();
       const field = el('billingBarcode');
       field.value = globalBarcodeBuffer;
       globalBarcodeBuffer = '';
       if (globalBarcodeTimer) clearTimeout(globalBarcodeTimer);
-      void processBillingBarcode(field);
-    } else {
-      globalBarcodeBuffer = '';
+      processBillingBarcode(field);
     }
     return;
   }
   if (!/^[A-Za-z0-9]$/.test(event.key)) return;
   const now = Date.now();
-  const gap = now - globalBarcodeLastKeyAt;
-  if (!globalBarcodeLastKeyAt || gap > 250) {
-    globalBarcodeBuffer = event.key;
-    globalBarcodeSequenceIsFast = true;
-  } else {
-    globalBarcodeBuffer += event.key;
-  }
+  if (now - globalBarcodeLastKeyAt > 500) globalBarcodeBuffer = '';
   globalBarcodeLastKeyAt = now;
+  globalBarcodeBuffer += event.key;
   if (globalBarcodeTimer) clearTimeout(globalBarcodeTimer);
   globalBarcodeTimer = setTimeout(() => {
-    if (globalBarcodeBuffer.length >= 6 && globalBarcodeSequenceIsFast) {
+    if (globalBarcodeBuffer.length >= 6) {
       const field = el('billingBarcode');
       field.value = globalBarcodeBuffer;
-      void processBillingBarcode(field);
+      processBillingBarcode(field);
     }
     globalBarcodeBuffer = '';
-    globalBarcodeLastKeyAt = 0;
-    globalBarcodeSequenceIsFast = true;
-  }, 250);
+  }, 1000);
 });
 // Retain barcode support when a scanner is used in the product-name box.
 function addScannedBarcodeIfMatched(input) {
-  const scanned = normalizeScannedBarcode(input.value);
+  const scanned = input.value.trim();
   if (!scanned) return false;
   const match = allProducts.find(p =>
-    p.barcode && normalizeScannedBarcode(p.barcode) === scanned
+    p.barcode && String(p.barcode).trim() === scanned
   );
   if (!match) return false;
-  // Route scans from the product-name field through the same one-unit billing path.
-  const barcodeField = el('billingBarcode');
-  barcodeField.value = scanned;
-  input.value = '';
-  void processBillingBarcode(barcodeField);
+  el('price').value = Number(match.selling_price).toFixed(2);
+  addItem();
   return true;
 }
 el('product').addEventListener('keydown', function(event) {
