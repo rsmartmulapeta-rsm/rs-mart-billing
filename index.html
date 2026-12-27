@@ -2419,8 +2419,7 @@ el('productBillingSection').addEventListener('click', function(event) {
   if (event.target.closest('button, select, input')) return;
   focusBillingBarcode();
 });
-// Backup keyboard-wedge capture only when the scan box is not focused.
-// This avoids processing one physical scan once in the input handler and again globally.
+// Backup keyboard-wedge capture for Product Billing when focus slips to a non-text control.
 let globalBarcodeBuffer = '';
 let globalBarcodeTimer = null;
 let globalBarcodeLastKeyAt = 0;
@@ -2428,7 +2427,9 @@ document.addEventListener('keydown', function(event) {
   const section = el('productBillingSection');
   if (!document.body.classList.contains('authenticated') || !section || !section.getClientRects().length) return;
   const target = event.target;
-  if (target && target !== document.body && target !== document.documentElement) return;
+  // The dedicated scan field handles its own keys. Never intercept normal typing in other text fields.
+  if (target && target.id === 'billingBarcode') return;
+  if (target && (target.matches('input, textarea') || target.isContentEditable)) return;
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.key === 'Enter') {
     if (globalBarcodeBuffer.length >= 6) {
@@ -2438,6 +2439,7 @@ document.addEventListener('keydown', function(event) {
       globalBarcodeBuffer = '';
       if (globalBarcodeTimer) clearTimeout(globalBarcodeTimer);
       void processBillingBarcode(field);
+      focusBillingBarcode();
     }
     return;
   }
@@ -2452,9 +2454,14 @@ document.addEventListener('keydown', function(event) {
       const field = el('billingBarcode');
       field.value = globalBarcodeBuffer;
       void processBillingBarcode(field);
+      focusBillingBarcode();
     }
     globalBarcodeBuffer = '';
   }, 1000);
+}, true);
+window.addEventListener('focus', focusBillingBarcode);
+document.addEventListener('visibilitychange', function() {
+  if (!document.hidden) focusBillingBarcode();
 });
 // Retain barcode support when a scanner is used in the product-name box.
 function addScannedBarcodeIfMatched(input) {
