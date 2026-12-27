@@ -443,6 +443,9 @@ function startAuthenticatedApp(user) {
   }
 }
 
+// Allow the isolated OTP verifier to open the app immediately after it saves a valid session.
+window.startRsMartAuthenticatedApp = startAuthenticatedApp;
+
 async function sendRsMartOtp(event) {
   if (event) event.preventDefault();
   const button = document.getElementById('sendOtpButton');
@@ -2605,7 +2608,7 @@ db.auth.getSession().then(({data,error}) => {
   else if (data.session) startAuthenticatedApp(data.session.user);
   // Do not let a slow initial session check hide the app after OTP verification succeeds.
   else if (!document.body.classList.contains('authenticated')) showLogin('');
-}).catch(error => showLogin('Could not check login: ' + error.message));
+}).catch(error => { if (!document.body.classList.contains('authenticated')) showLogin('Could not check login: ' + error.message); });
 
 db.auth.onAuthStateChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY') {
@@ -2684,7 +2687,12 @@ db.auth.onAuthStateChange((event, session) => {
       message.className = 'status';
       message.textContent = 'OTP verified. Opening RS MART...';
       if (tokenInput) tokenInput.value = '';
-      window.setTimeout(function () { window.location.reload(); }, 700);
+      // Open the app in this page; reloading here can race the initial mobile session check.
+      if (typeof window.startRsMartAuthenticatedApp === 'function') {
+        window.startRsMartAuthenticatedApp(checked.data.session.user);
+      } else {
+        throw new Error('Login was verified, but the RS MART app could not be started. Please refresh once.');
+      }
     } catch (error) {
       message.className = 'error';
       message.textContent = 'OTP verification failed: ' + (error && error.message ? error.message : String(error));
