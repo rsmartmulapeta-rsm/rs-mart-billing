@@ -2597,20 +2597,10 @@ db.auth.onAuthStateChange((event, session) => {
   if (event === 'PASSWORD_RECOVERY') {
     showLogin('This old reset link is not used. Please sign in with Gmail OTP.');
   } else if (event === 'SIGNED_OUT') {
-    // Re-check persisted auth state: an old SIGNED_OUT event can arrive while a new OTP session is being stored.
-    db.auth.getSession().then(({ data, error }) => {
-      if (data?.session) {
-        startAuthenticatedApp(data.session.user);
-        return;
-      }
-      if (otpLoginJustSucceededAt && Date.now() - otpLoginJustSucceededAt < 30000) return;
-      appStarted = false;
-      showLogin(error ? 'Session check failed: ' + error.message : 'You have been signed out.');
-    }).catch(error => {
-      if (otpLoginJustSucceededAt && Date.now() - otpLoginJustSucceededAt < 30000) return;
-      appStarted = false;
-      showLogin('Session check failed: ' + error.message);
-    });
+    // Do not call Supabase auth methods inside onAuthStateChange: that can deadlock
+    // the auth lock on mobile browsers. Manual logout already switches to login.
+    // Ignore transient SIGNED_OUT events; the next page load checks persisted session.
+    if (otpLoginJustSucceededAt && Date.now() - otpLoginJustSucceededAt < 60000) return;
   } else if (session && ['INITIAL_SESSION', 'SIGNED_IN', 'TOKEN_REFRESHED', 'USER_UPDATED'].includes(event)) {
     // Supabase emits INITIAL_SESSION on page load when a valid session is
     // already stored. Restore the authenticated app after refresh/reopen.
