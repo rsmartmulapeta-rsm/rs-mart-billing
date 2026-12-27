@@ -70,7 +70,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   <form id="otpRequestForm">
     <label for="loginEmail">Admin Gmail</label>
     <input id="loginEmail" type="email" autocomplete="username" value="rsmart.mulapeta@gmail.com" required>
-    <button id="sendOtpButton" type="submit" style="width:100%;margin-top:10px">Send Gmail OTP</button>
+    <button id="sendOtpButton" type="button" onclick="sendRsMartOtp(event)" style="width:100%;margin-top:10px">Send Gmail OTP</button>
   </form>
   <form id="otpVerifyForm" style="display:none;margin-top:14px">
     <label for="loginOtp">6- or 8-digit OTP</label>
@@ -623,7 +623,6 @@ async function rsMartLogout() {
   showLogin(error ? 'Signed out locally. ' + error.message : 'You have been signed out.');
 }
 
-document.getElementById('otpRequestForm').addEventListener('submit', sendRsMartOtp);
 document.getElementById('otpVerifyForm').addEventListener('submit', verifyRsMartOtp);
 document.getElementById('resendOtpButton').addEventListener('click', sendRsMartOtp);
 document.getElementById('recoveryOtpForm').addEventListener('submit', verifyRsMartRecoveryOtp);
