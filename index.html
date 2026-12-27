@@ -1222,7 +1222,7 @@ async function saveProduct() {
     }
     const {data,error} = await db.from('products').insert({
       barcode, name, category_id:categoryId, purchase_price:purchase,
-      mrp, selling_price:selling, stock
+      mrp, selling_price:selling, stock, is_active:true
     }).select('id').maybeSingle();
     if (error) throw error;
     if (!data) throw new Error('Product was not saved. Please try again.');
@@ -1580,7 +1580,7 @@ async function loadProducts() {
   try {
     const { data, error } = await db.from('products')
       .select('id,barcode,name,category_id,purchase_price,mrp,selling_price,stock')
-      .eq('is_active', true)
+      .or('is_active.eq.true,is_active.is.null')
       .order('name');
 
     if (error) throw error;
