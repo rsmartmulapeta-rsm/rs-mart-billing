@@ -301,7 +301,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
 
   <section class="card no-print" id="productBillingSection">
     <h2>Product Billing</h2>
-    <input id="billingBarcode" type="text" inputmode="numeric" autocomplete="off" placeholder="Scan barcode here">
+    <input id="billingBarcode" type="text" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Scan barcode here" aria-label="Scan product barcode" style="font-size:18px;min-height:48px">
     <select id="product"><option value="">Loading products...</option></select>
     <p class="small">Company barcode ni first box lo scan cheyyandi. Software automatic ga product ni identify chesi saved RS MART Selling Price tho bill lo add chestundi. Company barcode lenappudu matrame RS MART label barcode use cheyyandi.</p>
     <input id="price" type="number" min="0.01" step="0.01" placeholder="Selling Price">
@@ -2341,6 +2341,7 @@ async function initRsMartApp() {
   await loadCategories();
   setProfitDateDefaults();
   await loadProducts();
+  focusBillingBarcode();
   loadOnlineOrdersFromBilling();
   loadStockAdjustmentHistory();
   loadSalesReturnHistory();
@@ -2376,8 +2377,13 @@ function processBillingBarcode(input) {
   }
   return added;
 }
+function focusBillingBarcode() {
+  const field = el('billingBarcode');
+  if (!field || !document.body.classList.contains('authenticated')) return;
+  field.focus({ preventScroll: true });
+}
 el('billingBarcode').addEventListener('keydown', function(event) {
-  if (event.key === 'Enter') {
+  if (event.key === 'Enter' || event.key === 'Tab') {
     event.preventDefault();
     if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
     processBillingBarcode(this);
@@ -2386,8 +2392,16 @@ el('billingBarcode').addEventListener('keydown', function(event) {
 el('billingBarcode').addEventListener('input', function() {
   if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
   const input = this;
-  // Also support scanners that do not send Enter after the barcode.
-  barcodeScanTimer = setTimeout(() => processBillingBarcode(input), 500);
+  // Many wireless scanners send characters with small gaps; wait for the full scan.
+  barcodeScanTimer = setTimeout(() => {
+    const scanned = input.value.trim();
+    const exactMatch = allProducts.some(p => p.barcode && String(p.barcode).trim() === scanned);
+    if (exactMatch) processBillingBarcode(input);
+  }, 1200);
+});
+el('productBillingSection').addEventListener('click', function(event) {
+  if (event.target.closest('button, select, input')) return;
+  focusBillingBarcode();
 });
 // Retain barcode support when a scanner is used in the product-name box.
 function addScannedBarcodeIfMatched(input) {
