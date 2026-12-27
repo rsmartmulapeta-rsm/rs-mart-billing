@@ -2356,7 +2356,11 @@ async function initRsMartApp() {
 let barcodeScanTimer = null;
 let lastProcessedBillingBarcode = '';
 function normalizeScannedBarcode(value) {
-  return String(value || '').trim().replace(/[\\s\\-]/g, '').toUpperCase();
+  const raw = String(value || '').trim().toUpperCase();
+  const compact = raw.replace(/[^A-Z0-9]/g, '');
+  // Some scanners add separators/control characters around EAN/UPC values.
+  const digits = raw.replace(/\\D/g, '');
+  return /^\\d+$/.test(compact) ? digits : compact;
 }
 function processBillingBarcode(input) {
   const scannedRaw = input.value;
@@ -2419,9 +2423,10 @@ el('billingBarcode').addEventListener('keydown', function(event) {
 el('billingBarcode').addEventListener('input', function() {
   if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
   const input = this;
+  // Allow the scanner to finish sending every digit before matching.
   barcodeScanTimer = setTimeout(() => {
     if (input.value.trim()) processBillingBarcode(input);
-  }, 1000);
+  }, 350);
 });
 el('productBillingSection').addEventListener('click', function(event) {
   if (event.target.closest('button, select, input')) return;
