@@ -427,6 +427,11 @@ function startAuthenticatedApp(user) {
     return;
   }
   document.body.classList.add('authenticated');
+  // Put the hardware scanner input in focus as soon as billing opens.
+  window.setTimeout(() => {
+    const scanField = document.getElementById('billingBarcode');
+    if (scanField && document.body.classList.contains('authenticated')) scanField.focus({ preventScroll: true });
+  }, 300);
   const appHeader = document.querySelector('header');
   let dailyReportButton = document.getElementById('dailySalesReportButton');
   if (appHeader && !dailyReportButton) {
@@ -2405,9 +2410,10 @@ el('billingBarcode').addEventListener('keydown', function(event) {
 el('billingBarcode').addEventListener('input', function() {
   if (barcodeScanTimer) clearTimeout(barcodeScanTimer);
   const input = this;
+  // Allow slower Bluetooth/2.4GHz scanners to finish sending the full barcode.
   barcodeScanTimer = setTimeout(() => {
     if (input.value.trim()) void processBillingBarcode(input);
-  }, 350);
+  }, 900);
 });
 el('productBillingSection').addEventListener('click', function(event) {
   if (event.target.closest('button, select, input')) return;
