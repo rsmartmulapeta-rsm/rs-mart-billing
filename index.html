@@ -661,7 +661,7 @@ async function rsMartLogout() {
   showLogin(error ? 'Signed out locally. ' + error.message : 'You have been signed out.');
 }
 
-document.getElementById('otpVerifyForm').addEventListener('submit', verifyRsMartOtp);
+// OTP submit is bound by the independent login guard below.
 document.getElementById('resendOtpButton').addEventListener('click', sendRsMartOtp);
 document.getElementById('recoveryOtpForm').addEventListener('submit', verifyRsMartRecoveryOtp);
 document.getElementById('passwordResetForm').addEventListener('submit', handleRsMartPasswordReset);
@@ -2628,6 +2628,21 @@ db.auth.onAuthStateChange((event, session) => {
   const emailInput = document.getElementById('loginEmail');
   const message = document.getElementById('loginMessage');
   if (!button || !emailInput || !message) return;
+  // Bind OTP verification from this isolated script so a startup error elsewhere
+  // in the large billing script cannot leave the form doing a normal page reload.
+  const verifyForm = document.getElementById('otpVerifyForm');
+  if (verifyForm) {
+    verifyForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof window.verifyRsMartOtp === 'function') {
+        window.verifyRsMartOtp(event);
+      } else {
+        message.className = 'error';
+        message.textContent = 'Login script did not initialize. Please reload RS MART and try again.';
+      }
+    });
+  }
   button.addEventListener('click', async function () {
     const email = emailInput.value.trim().toLowerCase();
     if (email !== 'rsmart.mulapeta@gmail.com') {
