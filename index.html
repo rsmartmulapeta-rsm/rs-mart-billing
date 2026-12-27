@@ -2378,9 +2378,9 @@ async function processBillingBarcode(input) {
     return false;
   }
   const price = Number(match.selling_price);
-  const qty = Number(el('qty').value || 1);
-  if (!Number.isFinite(price) || price <= 0 || !hasAtMostTwoDecimals(price) ||
-      !hasAtMostTwoDecimals(qty) || qty <= 0) {
+  // A barcode scan represents one unit; ignore any stale/manual quantity field value.
+  const qty = 1;
+  if (!Number.isFinite(price) || price <= 0 || !hasAtMostTwoDecimals(price)) {
     setMessage('message', 'Product price or quantity is invalid. Please check Product Management.', true);
     return false;
   }
