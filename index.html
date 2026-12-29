@@ -47,6 +47,11 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   body.labels-printing .label-prices{display:flex;justify-content:space-between;font-size:8pt;margin-top:0.5mm}
   body.labels-printing .barcode-label svg{width:44mm!important;height:14mm!important}
 }
+#allPaperLabelsPreview{display:none;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:12px}
+#allPaperLabelsPreview .barcode-label{width:190px;height:114px;box-sizing:border-box;border:1px dashed #aaa;border-radius:6px;padding:7px 8px;text-align:center;overflow:hidden;background:#fff;color:#000;font-family:Arial,sans-serif}
+#allPaperLabelsPreview .label-name{font-size:12px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px}
+#allPaperLabelsPreview .all-paper-barcode{width:100%;height:53px}
+#allPaperLabelsPreview .label-prices{display:flex;justify-content:space-between;font-size:11px;margin-top:2px}
 #receiptPrintHeader{display:none}
 @media print{
  @page{size:58mm auto;margin:3mm}
@@ -231,7 +236,9 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <p class="small">Product select chesi label quantity enter cheyyandi. Prepare Labels taruvata Print Barcode Labels click cheyyandi. Print window lo Windows label printer select chesi Paper Size 50 × 30 mm, Scale 100%, Margins None set cheyyandi. First one test label print cheyyandi.</p>
     <button type="button" id="prepareLabelsButton" onclick="prepareBarcodeLabels()">Prepare Labels</button>
     <button type="button" id="printLabelsButton" onclick="printBarcodeLabels()" disabled>Print Barcode Labels</button>
+    <button type="button" id="allPaperLabelsButton" onclick="showAllPaperLabels()" style="background:#1769aa">All Paper Labels</button>
     <p id="labelMessage" class="small"></p>
+    <div id="allPaperLabelsPreview" aria-live="polite"></div>
   </section>
   <div id="labelPrintArea" aria-hidden="true"></div>
 
@@ -834,6 +841,42 @@ async function prepareBarcodeLabels() {
   } finally {
     button.disabled = false;
   }
+}
+
+function showAllPaperLabels() {
+  const preview = el('allPaperLabelsPreview');
+  if (!allProducts.length) {
+    preview.style.display = 'none';
+    setMessage('labelMessage', 'Products are not loaded yet. Refresh Products and try again.', true);
+    return;
+  }
+  const products = allProducts.filter(product => product.barcode && String(product.barcode).trim());
+  const missingBarcodeCount = allProducts.length - products.length;
+  if (!products.length) {
+    preview.style.display = 'none';
+    setMessage('labelMessage', 'No products have an assigned barcode yet. Prepare a product label first.', true);
+    return;
+  }
+  if (!window.JsBarcode) {
+    setMessage('labelMessage', 'Barcode library did not load. Check internet and refresh.', true);
+    return;
+  }
+  preview.innerHTML = products.map((product, index) =>
+    '<div class="barcode-label"><div class="label-name">' + escapeHTML(product.name || '') +
+    '</div><svg class="all-paper-barcode" data-index="' + index + '"></svg><div class="label-prices"><span>MRP ₹' +
+    Number(product.mrp || 0).toFixed(2) + '</span><strong>₹' +
+    Number(product.selling_price || 0).toFixed(2) + '</strong></div></div>'
+  ).join('');
+  preview.style.display = 'grid';
+  preview.querySelectorAll('.all-paper-barcode').forEach((svg, index) => {
+    window.JsBarcode(svg, String(products[index].barcode), {
+      format: 'CODE128', displayValue: true, fontSize: 9,
+      height: 34, margin: 0, textMargin: 1, width: 1.35
+    });
+  });
+  setMessage('labelMessage', 'Showing ' + products.length + ' paper label(s).' +
+    (missingBarcodeCount ? ' ' + missingBarcodeCount + ' product(s) without an assigned barcode are not shown.' : ''),
+    false);
 }
 
 async function printBarcodeLabels() {
