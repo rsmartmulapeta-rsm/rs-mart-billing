@@ -237,6 +237,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <button type="button" id="prepareLabelsButton" onclick="prepareBarcodeLabels()">Prepare Labels</button>
     <button type="button" id="printLabelsButton" onclick="printBarcodeLabels()" disabled>Print Barcode Labels</button>
     <button type="button" id="allPaperLabelsButton" onclick="showAllPaperLabels()" style="background:#1769aa">All Paper Labels</button>
+    <button type="button" id="allPrintBarcodeLabelsButton" onclick="printAllBarcodeLabels()" style="background:#14804a">All Print Barcode Labels</button>
     <p id="labelMessage" class="small"></p>
     <div id="allPaperLabelsPreview" aria-live="polite"></div>
   </section>
@@ -877,6 +878,45 @@ function showAllPaperLabels() {
   setMessage('labelMessage', 'Showing ' + products.length + ' paper label(s).' +
     (missingBarcodeCount ? ' ' + missingBarcodeCount + ' product(s) without an assigned barcode are not shown.' : ''),
     false);
+}
+
+async function printAllBarcodeLabels() {
+  const area = el('labelPrintArea');
+  if (!allProducts.length) {
+    setMessage('labelMessage', 'Products are not loaded yet. Refresh Products and try again.', true);
+    return;
+  }
+  const products = allProducts.filter(product => product.barcode && String(product.barcode).trim());
+  const missingBarcodeCount = allProducts.length - products.length;
+  if (!products.length) {
+    setMessage('labelMessage', 'No products have an assigned barcode. Prepare product labels first.', true);
+    return;
+  }
+  if (!window.JsBarcode) {
+    setMessage('labelMessage', 'Barcode library did not load. Check internet and refresh.', true);
+    return;
+  }
+  try {
+    const labelMarkup = products.map(product =>
+      '<div class="barcode-label"><div class="label-name">' + escapeHTML(product.name || '') +
+      '</div><svg class="product-barcode"></svg><div class="label-prices"><span>MRP ₹' +
+      Number(product.mrp || 0).toFixed(2) + '</span><strong>₹' +
+      Number(product.selling_price || 0).toFixed(2) + '</strong></div></div>'
+    ).join('');
+    area.innerHTML = labelMarkup;
+    area.querySelectorAll('.product-barcode').forEach((svg, index) => {
+      window.JsBarcode(svg, String(products[index].barcode), {
+        format: 'CODE128', displayValue: true, fontSize: 9,
+        height: 34, margin: 0, textMargin: 1, width: 1.35
+      });
+    });
+    setMessage('labelMessage', 'Ready to print ' + products.length + ' barcode label(s).' +
+      (missingBarcodeCount ? ' ' + missingBarcodeCount + ' product(s) without an assigned barcode are skipped.' : '') +
+      ' Click Print Barcode Labels to continue.', false);
+    await printBarcodeLabels();
+  } catch (error) {
+    setMessage('labelMessage', 'Could not prepare all barcode labels: ' + (error?.message || error), true);
+  }
 }
 
 async function printBarcodeLabels() {
