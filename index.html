@@ -47,12 +47,13 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   body.labels-printing .label-prices{display:flex;justify-content:space-between;font-size:8pt;margin-top:0.5mm}
   body.labels-printing .barcode-label svg{width:44mm!important;height:12mm!important}
   body.labels-printing .label-brand{font-size:7pt;font-weight:bold;letter-spacing:0.4px;margin-top:0.6mm;line-height:1}
-  body.labels-printing .price-print-label .label-name{font-size:9pt;font-weight:800;text-align:center;white-space:nowrap;margin-bottom:0.5mm}
-  body.labels-printing .price-print-label .price-print-details{display:flex;justify-content:space-between;gap:1mm;font-size:6.5pt;white-space:nowrap;margin:0.3mm 0}
-  body.labels-printing .price-print-label .price-print-mrp{text-decoration:line-through;font-weight:600}
-  body.labels-printing .price-print-label .price-print-selling{font-size:7.5pt;font-weight:900}
-  body.labels-printing .price-print-label .price-print-discount{display:inline-block;background:#ffeb3b;border:0.3mm solid #d6a900;padding:0.4mm 1mm;font-size:7pt;font-weight:900;line-height:1.1;margin:0.4mm auto}
-  body.labels-printing .price-print-label svg{width:34mm!important;height:6mm!important}
+  body.labels-printing .price-print-label .price-print-discount{display:block;width:max-content;max-width:100%;background:#ffeb3b;border:0.3mm solid #d6a900;padding:0.5mm 2mm;font-size:11pt;font-weight:900;line-height:1.05;margin:0 auto 0.7mm}
+  body.labels-printing .price-print-label .label-name{font-size:8pt;font-weight:800;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0 0 0.7mm}
+  body.labels-printing .price-print-label .price-print-details{display:flex;justify-content:space-between;align-items:center;gap:1mm;font-size:7pt;white-space:nowrap;margin:0.5mm 0}
+  body.labels-printing .price-print-label .price-print-mrp{text-decoration:line-through;font-weight:700}
+  body.labels-printing .price-print-label .price-print-selling{font-size:8.5pt;font-weight:900}
+  body.labels-printing .price-print-label svg{width:25mm!important;height:4mm!important}
+  body.labels-printing .price-print-label svg text{font-size:5px!important}
   body.labels-printing .price-print-label .label-brand{font-size:6.5pt;margin-top:0.2mm}
 }
 #allPaperLabelsPreview{display:none;grid-template-columns:1fr;gap:8px;margin-top:12px;max-height:420px;overflow-y:auto;overscroll-behavior:contain;padding:8px;border:1px solid #ddd;border-radius:8px;background:#f7f7f7}
@@ -1007,19 +1008,18 @@ async function printCategoryRsMartPriceLabels() {
       const selling = Number(product.selling_price || 0);
       const discount = Math.max(0, mrp - selling);
       const discountPercent = mrp > 0 ? (discount / mrp * 100) : 0;
-      return '<div class="barcode-label price-print-label"><div class="label-name">' +
-        escapeHTML(product.name || '') +
-        '</div><div class="price-print-details"><span class="price-print-mrp">MRP ₹' + mrp.toFixed(2) +
-        '</span><span class="price-print-selling">SELLING PRICE ₹' + selling.toFixed(2) + '</span></div>' +
-        '<div class="price-print-discount">DISCOUNT ₹' + discount.toFixed(2) +
-        ' (' + discountPercent.toFixed(1) + '%)</div>' +
+      return '<div class="barcode-label price-print-label">' +
+        '<div class="price-print-discount">₹' + discount.toFixed(2) + ' OFF</div>' +
+        '<div class="label-name">' + escapeHTML(product.name || '') + '</div>' +
+        '<div class="price-print-details"><span class="price-print-mrp">MRP ₹' + mrp.toFixed(2) +
+        '</span><span class="price-print-selling">Selling Price ₹' + selling.toFixed(2) + '</span></div>' +
         '<svg class="rs-mart-price-barcode" data-index="' + index + '"></svg>' +
         '<div class="label-brand">RS MART</div></div>';
     }).join('');
     area.querySelectorAll('.rs-mart-price-barcode').forEach((svg, index) => {
       window.JsBarcode(svg, String(products[index].barcode), {
-        format: 'CODE128', displayValue: true, fontSize: 8,
-        height: 24, margin: 0, textMargin: 0, width: 1.2
+        format: 'CODE128', displayValue: true, fontSize: 5,
+        height: 14, margin: 0, textMargin: 0, width: 1.0
       });
     });
     setMessage('labelMessage', 'RS MART Price Print ready: ' + products.length +
