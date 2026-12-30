@@ -56,6 +56,76 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   body.labels-printing .price-print-label svg text{font-size:5px!important}
   body.labels-printing .price-print-label .label-brand{font-size:6.5pt;margin-top:0.2mm}
 }
+
+@media print {
+  @page rs-mart-price-sheet { size: A4 portrait; margin: 5mm; }
+  body.price-sheet-printing { page: rs-mart-price-sheet !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  body.price-sheet-printing * { visibility: hidden !important; }
+  body.price-sheet-printing #labelPrintArea,
+  body.price-sheet-printing #labelPrintArea * { visibility: visible !important; }
+  body.price-sheet-printing #labelPrintArea {
+    display: grid !important;
+    position: static !important;
+    width: 200mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: 95mm !important;
+    gap: 0 !important;
+    box-sizing: border-box !important;
+  }
+  body.price-sheet-printing .price-print-label {
+    display: flex !important;
+    width: 100% !important;
+    height: 95mm !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 95mm !important;
+    max-height: 95mm !important;
+    box-sizing: border-box !important;
+    padding: 5mm !important;
+    margin: 0 !important;
+    border: 0.25mm dashed #888 !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    align-items: center !important;
+    overflow: hidden !important;
+    text-align: center !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    font-family: Arial, sans-serif !important;
+    color: #000 !important;
+  }
+  body.price-sheet-printing .price-print-label .price-print-discount {
+    font-size: 25pt !important;
+    padding: 2mm 5mm !important;
+    margin: 0 auto 3mm !important;
+    line-height: 1.1 !important;
+  }
+  body.price-sheet-printing .price-print-label .label-name {
+    width: 100% !important;
+    font-size: 16pt !important;
+    margin: 0 0 3mm !important;
+    white-space: nowrap !important;
+  }
+  body.price-sheet-printing .price-print-label .price-print-details {
+    width: 100% !important;
+    font-size: 12pt !important;
+    gap: 2mm !important;
+    margin: 1mm 0 2mm !important;
+  }
+  body.price-sheet-printing .price-print-label .price-print-selling { font-size: 15pt !important; }
+  body.price-sheet-printing .price-print-label svg {
+    width: 65mm !important;
+    height: 20mm !important;
+    max-width: 100% !important;
+  }
+  body.price-sheet-printing .price-print-label .label-brand {
+    font-size: 12pt !important;
+    margin-top: 2mm !important;
+  }
+}
+
 #allPaperLabelsPreview{display:none;grid-template-columns:1fr;gap:8px;margin-top:12px;max-height:420px;overflow-y:auto;overscroll-behavior:contain;padding:8px;border:1px solid #ddd;border-radius:8px;background:#f7f7f7}
 #allPaperLabelsPreview .barcode-label{width:100%;max-width:360px;height:114px;box-sizing:border-box;border:1px dashed #aaa;border-radius:6px;padding:7px 8px;text-align:center;overflow:hidden;background:#fff;color:#000;font-family:Arial,sans-serif;margin:0 auto;flex-shrink:0}
 #allPaperLabelsPreview .label-name{font-size:12px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px}
@@ -1024,9 +1094,31 @@ async function printCategoryRsMartPriceLabels() {
     });
     setMessage('labelMessage', 'RS MART Price Print ready: ' + products.length +
       ' item(s) from category ' + category.name + '. Other categories are excluded.', false);
-    await printBarcodeLabels();
+    await printRsMartPriceSheet();
   } catch (error) {
     setMessage('labelMessage', 'Could not prepare RS MART Price Print: ' + (error?.message || error), true);
+  }
+}
+
+
+async function printRsMartPriceSheet() {
+  const area = el('labelPrintArea');
+  if (!area || !area.children.length) {
+    setMessage('labelMessage', 'Prepare price boards first.', true);
+    return;
+  }
+  const cleanup = () => {
+    document.body.classList.remove('price-sheet-printing');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  document.body.classList.add('price-sheet-printing');
+  setMessage('labelMessage', 'A4 print ready: 6 offer boards per page (2 columns × 3 rows). Select A4 paper in print settings.', false);
+  try {
+    window.print();
+  } catch (error) {
+    cleanup();
+    setMessage('labelMessage', 'Could not open A4 print window: ' + (error?.message || error), true);
   }
 }
 
