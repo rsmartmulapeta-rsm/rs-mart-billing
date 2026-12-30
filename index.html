@@ -47,6 +47,11 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
   body.labels-printing .label-prices{display:flex;justify-content:space-between;font-size:8pt;margin-top:0.5mm}
   body.labels-printing .barcode-label svg{width:44mm!important;height:12mm!important}
   body.labels-printing .label-brand{font-size:7pt;font-weight:bold;letter-spacing:0.4px;margin-top:0.6mm;line-height:1}
+  body.labels-printing .price-print-label .label-name{font-size:8pt;margin-bottom:0.4mm}
+  body.labels-printing .price-print-label .price-print-details{display:flex;justify-content:space-between;gap:1mm;font-size:6.5pt;font-weight:bold;white-space:nowrap;margin:0.2mm 0}
+  body.labels-printing .price-print-label .price-print-discount{font-size:6.5pt;font-weight:bold;line-height:1;margin:0.2mm 0}
+  body.labels-printing .price-print-label svg{width:42mm!important;height:8mm!important}
+  body.labels-printing .price-print-label .label-brand{font-size:6.5pt;margin-top:0.2mm}
 }
 #allPaperLabelsPreview{display:none;grid-template-columns:1fr;gap:8px;margin-top:12px;max-height:420px;overflow-y:auto;overscroll-behavior:contain;padding:8px;border:1px solid #ddd;border-radius:8px;background:#f7f7f7}
 #allPaperLabelsPreview .barcode-label{width:100%;max-width:360px;height:114px;box-sizing:border-box;border:1px dashed #aaa;border-radius:6px;padding:7px 8px;text-align:center;overflow:hidden;background:#fff;color:#000;font-family:Arial,sans-serif;margin:0 auto;flex-shrink:0}
@@ -242,6 +247,7 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <button type="button" id="allPrintBarcodeLabelsButton" onclick="printAllBarcodeLabels()" style="background:#14804a">All Print Barcode Labels</button>
     <select id="allCategoryBarcodeSelect" aria-label="Select category for barcode label printing"><option value="">Select Category</option></select>
     <button type="button" id="allCategoryPrintBarcodeLabelsButton" onclick="printCategoryBarcodeLabels()" style="background:#7b4bb7">All Category Print Barcode Labels</button>
+    <button type="button" id="rsMartPricePrintButton" onclick="printCategoryRsMartPriceLabels()" style="background:#a34b25">RS MART Price Print</button>
     <p id="labelMessage" class="small"></p>
     <div id="allPaperLabelsPreview" aria-live="polite"></div>
   </section>
@@ -966,6 +972,59 @@ async function printCategoryBarcodeLabels() {
     await printBarcodeLabels();
   } catch (error) {
     setMessage('labelMessage', 'Could not prepare category barcode labels: ' + (error?.message || error), true);
+  }
+}
+
+async function printCategoryRsMartPriceLabels() {
+  const categoryId = Number(el('allCategoryBarcodeSelect').value);
+  const category = allCategories.find(item => Number(item.id) === categoryId);
+  if (!Number.isInteger(categoryId) || categoryId <= 0 || !category) {
+    setMessage('labelMessage', 'Select a category first for RS MART Price Print.', true);
+    return;
+  }
+  if (!allProducts.length) {
+    setMessage('labelMessage', 'Products are not loaded yet. Refresh Products and try again.', true);
+    return;
+  }
+  const products = allProducts.filter(product =>
+    Number(product.category_id) === categoryId &&
+    product.barcode && String(product.barcode).trim()
+  );
+  if (!products.length) {
+    setMessage('labelMessage', 'No products with assigned barcodes found in category: ' + category.name, true);
+    return;
+  }
+  if (!window.JsBarcode) {
+    setMessage('labelMessage', 'Barcode library did not load. Check internet and refresh.', true);
+    return;
+  }
+  try {
+    const area = el('labelPrintArea');
+    area.innerHTML = products.map((product, index) => {
+      const mrp = Number(product.mrp || 0);
+      const selling = Number(product.selling_price || 0);
+      const discount = Math.max(0, mrp - selling);
+      const discountPercent = mrp > 0 ? (discount / mrp * 100) : 0;
+      return '<div class="barcode-label price-print-label"><div class="label-name">' +
+        escapeHTML(product.name || '') +
+        '</div><div class="price-print-details"><span>MRP ₹' + mrp.toFixed(2) +
+        '</span><span>SELL ₹' + selling.toFixed(2) + '</span></div>' +
+        '<div class="price-print-discount">Discount ₹' + discount.toFixed(2) +
+        ' (' + discountPercent.toFixed(1) + '%)</div>' +
+        '<svg class="rs-mart-price-barcode" data-index="' + index + '"></svg>' +
+        '<div class="label-brand">RS MART</div></div>';
+    }).join('');
+    area.querySelectorAll('.rs-mart-price-barcode').forEach((svg, index) => {
+      window.JsBarcode(svg, String(products[index].barcode), {
+        format: 'CODE128', displayValue: true, fontSize: 8,
+        height: 24, margin: 0, textMargin: 0, width: 1.2
+      });
+    });
+    setMessage('labelMessage', 'RS MART Price Print ready: ' + products.length +
+      ' item(s) from category ' + category.name + '. Other categories are excluded.', false);
+    await printBarcodeLabels();
+  } catch (error) {
+    setMessage('labelMessage', 'Could not prepare RS MART Price Print: ' + (error?.message || error), true);
   }
 }
 
