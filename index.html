@@ -1088,7 +1088,7 @@ async function printCategoryRsMartPriceLabels() {
     }).join('');
     area.querySelectorAll('.rs-mart-price-barcode').forEach((svg, index) => {
       window.JsBarcode(svg, String(products[index].barcode), {
-        format: 'CODE128', displayValue: true, fontSize: 5,
+        format: 'CODE128', displayValue: false, fontSize: 5,
         height: 14, margin: 0, textMargin: 0, width: 1.0
       });
     });
