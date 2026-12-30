@@ -240,6 +240,8 @@ th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left}
     <button type="button" id="printLabelsButton" onclick="printBarcodeLabels()" disabled>Print Barcode Labels</button>
     <button type="button" id="allPaperLabelsButton" onclick="showAllPaperLabels()" style="background:#1769aa">All Paper Labels</button>
     <button type="button" id="allPrintBarcodeLabelsButton" onclick="printAllBarcodeLabels()" style="background:#14804a">All Print Barcode Labels</button>
+    <select id="allCategoryBarcodeSelect" aria-label="Select category for barcode label printing"><option value="">Select Category</option></select>
+    <button type="button" id="allCategoryPrintBarcodeLabelsButton" onclick="printCategoryBarcodeLabels()" style="background:#7b4bb7">All Category Print Barcode Labels</button>
     <p id="labelMessage" class="small"></p>
     <div id="allPaperLabelsPreview" aria-live="polite"></div>
   </section>
@@ -918,6 +920,52 @@ async function printAllBarcodeLabels() {
     await printBarcodeLabels();
   } catch (error) {
     setMessage('labelMessage', 'Could not prepare all barcode labels: ' + (error?.message || error), true);
+  }
+}
+
+
+async function printCategoryBarcodeLabels() {
+  const categoryId = Number(el('allCategoryBarcodeSelect').value);
+  const category = allCategories.find(item => Number(item.id) === categoryId);
+  if (!Number.isInteger(categoryId) || categoryId <= 0 || !category) {
+    setMessage('labelMessage', 'Select a category first.', true);
+    return;
+  }
+  if (!allProducts.length) {
+    setMessage('labelMessage', 'Products are not loaded yet. Refresh Products and try again.', true);
+    return;
+  }
+  const categoryProducts = allProducts.filter(product =>
+    Number(product.category_id) === categoryId &&
+    product.barcode && String(product.barcode).trim()
+  );
+  if (!categoryProducts.length) {
+    setMessage('labelMessage', 'No products with assigned barcodes found in category: ' + category.name, true);
+    return;
+  }
+  if (!window.JsBarcode) {
+    setMessage('labelMessage', 'Barcode library did not load. Check internet and refresh.', true);
+    return;
+  }
+  try {
+    const area = el('labelPrintArea');
+    area.innerHTML = categoryProducts.map(product =>
+      '<div class="barcode-label"><div class="label-name">' + escapeHTML(product.name || '') +
+      '</div><svg class="category-product-barcode"></svg><div class="label-prices"><span>MRP ₹' +
+      Number(product.mrp || 0).toFixed(2) + '</span><strong>₹' +
+      Number(product.selling_price || 0).toFixed(2) + '</strong></div><div class="label-brand">RS MART</div></div>'
+    ).join('');
+    area.querySelectorAll('.category-product-barcode').forEach((svg, index) => {
+      window.JsBarcode(svg, String(categoryProducts[index].barcode), {
+        format: 'CODE128', displayValue: true, fontSize: 9,
+        height: 34, margin: 0, textMargin: 1, width: 1.35
+      });
+    });
+    setMessage('labelMessage', 'Ready to print ' + categoryProducts.length +
+      ' barcode label(s) from category: ' + category.name + '. Other categories are excluded.', false);
+    await printBarcodeLabels();
+  } catch (error) {
+    setMessage('labelMessage', 'Could not prepare category barcode labels: ' + (error?.message || error), true);
   }
 }
 
@@ -1628,6 +1676,9 @@ async function loadCategories() {
     ).join('');
     el('productCategory').innerHTML = options;
     el('editProductCategory').innerHTML = options;
+    el('allCategoryBarcodeSelect').innerHTML = '<option value="">Select Category</option>' + allCategories.map(c =>
+      '<option value="' + Number(c.id) + '">' + escapeHTML(c.name) + '</option>'
+    ).join('');
   } catch (error) {
     setMessage('productMessage', 'Could not load categories: ' + error.message, true);
   }
